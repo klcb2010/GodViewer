@@ -48,7 +48,7 @@ object ViewPickBar {
     private var nodes: MutableList<WeakReference<View>> = ArrayList()
     private var index = 0
 
-    fun isShowing(): Boolean = barRef?.get()?.parent != null
+    fun isShowing(): Boolean = barRef?.get()?.getParent() != null
 
     fun currentTarget(): View? = nodes.getOrNull(index)?.get()
 
@@ -112,7 +112,7 @@ object ViewPickBar {
 
     fun hide() {
         runCatching {
-            barRef?.get()?.let { bar -> (bar.parent as? ViewGroup)?.removeView(bar) }
+            barRef?.get()?.let { bar -> (bar.getParent() as? ViewGroup)?.removeView(bar) }
             barRef = null
             decorRef = null
             infoRef = null
@@ -245,9 +245,9 @@ object ViewPickBar {
 
     private fun jumpParent() {
         val current = currentTarget() ?: return
-        var parent = current.parent as? View
+        var parent = current.getParent() as? View
         while (parent != null && (parent.tag == IGNORE_HOOK || parent.width <= 0 || parent.height <= 0)) {
-            parent = parent.parent as? View
+            parent = parent.getParent() as? View
         }
         val target = parent ?: return
         val found = nodes.indexOfFirst { it.get() === target }
@@ -314,10 +314,10 @@ object ViewPickBar {
 
     private fun depthOf(view: View): Int {
         var depth = 0
-        var parent = view.parent
+        var parent = view.getParent()
         while (parent is View) {
             depth++
-            parent = parent.parent
+            parent = parent.getParent()
         }
         return depth
     }
