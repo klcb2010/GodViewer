@@ -68,9 +68,11 @@ object EditMode {
                 }
             } else {
                 if (changed) GvLog.i(TAG, "edit mode -> false pkg=${app?.packageName}")
-                // 退出编辑：去掉选中高亮与红框布局，避免残留在目标界面
+                // 退出编辑：去掉选中高亮、红框布局与精准定位条，避免残留在目标界面
                 runCatching { RedFrameOverlay.detach() }
                     .onFailure { GvLog.e(TAG, "detach red frame failed", it) }
+                runCatching { ViewPickBar.hide() }
+                    .onFailure { GvLog.e(TAG, "hide pick bar failed", it) }
                 runCatching { SelectedViewHighlight.clear() }
                     .onFailure { GvLog.e(TAG, "clear highlight failed", it) }
             }

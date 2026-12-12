@@ -9,6 +9,7 @@ import com.godviewer.app.target.edit.EditMode
 import com.godviewer.app.target.edit.ModuleGate
 import com.godviewer.app.target.edit.RedFrameOverlay
 import com.godviewer.app.target.edit.SelectedViewHighlight
+import com.godviewer.app.target.edit.ViewPickBar
 import com.godviewer.app.target.hook.GvHook
 import com.godviewer.app.target.hook.GvMethodHook
 import com.godviewer.app.target.hook.IHooker

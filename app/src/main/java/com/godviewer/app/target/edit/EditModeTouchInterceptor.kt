@@ -126,6 +126,10 @@ object EditModeTouchInterceptor {
             runCatching { FlutterEditCoordinator.clearHighlight() }
         } else {
             runCatching { SelectedViewHighlight.update() }
+            // 精准定位条显示中：Activity 恢复后布局可能已变，重建节点列表并重新定位
+            if (ViewPickBar.isShowing()) {
+                runCatching { ViewPickBar.refreshNodes() }
+            }
         }
         // Activity 切换后 decor 可能重建，flutter 遮罩需要在新 decor 上重挂
         runCatching { FlutterMaskController.refresh() }
@@ -214,11 +218,18 @@ object EditModeTouchInterceptor {
                     TAG,
                     "edit tap -> ${target.javaClass.name} ${target.width}x${target.height}",
                 )
+                // 精准定位条：点选后先进入「选中 + 层级微调」态，点条上的「编辑」才弹属性框
+                // （对标上帝模式的 node selector；条不可用时退回原来的「直接弹编辑框」）
+                val picked = runCatching { ViewPickBar.show(activity, target) }.getOrDefault(false)
+                if (picked) {
+                    // 触摸被消费 = 控件点击被拦截：上报宿主累计首页「已拦截次数」
+                    HostControlBridge.reportControlIntercepted(activity, activity.packageName)
+                    return true
+                }
                 val dispatched = runCatching {
                     ViewDispatcher.dispatch(target)
                 }.getOrDefault(false)
                 if (dispatched) {
-                    // 触摸被消费 = 控件点击被拦截：上报宿主累计首页「已拦截次数」
                     HostControlBridge.reportControlIntercepted(activity, activity.packageName)
                 }
                 return dispatched
