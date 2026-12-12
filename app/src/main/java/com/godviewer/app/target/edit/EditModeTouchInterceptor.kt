@@ -141,6 +141,8 @@ object EditModeTouchInterceptor {
         val slop = ViewConfiguration.get(activity).scaledTouchSlop
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // 精准定位条上的触摸：整段放行，交给条自身按钮处理
+                if (ViewPickBar.hitTest(event.rawX, event.rawY)) return false
                 downByActivity[activity] = DownState(
                     downTime = event.eventTime,
                     rawX = event.rawX,
@@ -166,6 +168,10 @@ object EditModeTouchInterceptor {
                 return false
             }
             MotionEvent.ACTION_UP -> {
+                if (ViewPickBar.hitTest(event.rawX, event.rawY)) {
+                    downByActivity.remove(activity)
+                    return false
+                }
                 val down = downByActivity.remove(activity) ?: return false
                 val idx = event.findPointerIndex(down.pointerId)
                 if (idx < 0) return false
