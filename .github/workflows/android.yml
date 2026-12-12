@@ -71,8 +71,22 @@ jobs:
           APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
           echo "== apk: $APK"
           AAPT2=$(ls $ANDROID_HOME/build-tools/*/aapt2 2>/dev/null | tail -1)
-          if [ -n "$AAPT2" ]; then "$AAPT2" dump badging "$APK" | head -12; else echo "aapt2 not found"; fi
-          unzip -l "$APK" | grep -E "META-INF/xposed|classes[0-9]*\.dex" || true
+          if [ -n "$AAPT2" ]; then "$AAPT2" dump badging "$APK" | head -8; else echo "aapt2 not found"; fi
+          echo "== xposed entries"
+          unzip -l "$APK" | grep -i "META-INF/xposed" || echo "MISSING xposed entries!"
+          echo "== java_init.list"
+          unzip -p "$APK" META-INF/xposed/java_init.list || true
+          echo
+          echo "== module.prop"
+          unzip -p "$APK" META-INF/xposed/module.prop || true
+          echo
+          echo "== new classes present in dex (RedFrameOverlay / ModuleGate)"
+          DEXDUMP=$(ls $ANDROID_HOME/build-tools/*/dexdump 2>/dev/null | tail -1)
+          if [ -n "$DEXDUMP" ]; then
+            "$DEXDUMP" "$APK" 2>/dev/null | grep "Class descriptor" | grep -cE "RedFrameOverlay|ModuleGate" || echo 0
+          else
+            echo "dexdump not found"
+          fi
 
       - name: Publish to release
         if: github.event_name != 'pull_request'
