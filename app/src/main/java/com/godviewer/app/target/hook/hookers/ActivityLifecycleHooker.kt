@@ -5,6 +5,9 @@ import android.view.View
 import android.view.ViewTreeObserver
 import com.godviewer.app.shared.GvLog
 import com.godviewer.app.target.dialog.ModuleDialogUi
+import com.godviewer.app.target.edit.EditMode
+import com.godviewer.app.target.edit.ModuleGate
+import com.godviewer.app.target.edit.RedFrameOverlay
 import com.godviewer.app.target.edit.SelectedViewHighlight
 import com.godviewer.app.target.hook.GvHook
 import com.godviewer.app.target.hook.GvMethodHook
@@ -85,6 +88,10 @@ class ActivityLifecycleHooker : IHooker {
                         RecyclerBindingHooker.installIfNeeded(activity)
                         replay(activity, captureThumbs = true)
                         registerLayoutListener(activity)
+                        // 编辑模式跨 Activity 切换：红框层要重挂到新的 decorView
+                        if (EditMode.isEnabled()) {
+                            runCatching { RedFrameOverlay.attach(activity) }
+                        }
                     }.onFailure {
                         GvLog.e(TAG, "onPostResume hook failed", it)
                     }
@@ -106,6 +113,7 @@ class ActivityLifecycleHooker : IHooker {
                         ViewRuleWindows.forgetActivity(activity)
                         unregisterLayoutListener(activity)
                         SelectedViewHighlight.clearIfActivity(activity)
+                        RedFrameOverlay.detachIfActivity(activity)
                     }.onFailure {
                         GvLog.e(TAG, "onDestroy hook failed", it)
                     }
@@ -171,6 +179,8 @@ class ActivityLifecycleHooker : IHooker {
      * @return 本轮是否有原本 [View.VISIBLE] 的视图被隐藏为非可见（供 OnPreDraw 决定是否跳过闪现帧）。
      */
     private fun replay(activity: Activity, captureThumbs: Boolean = true): Boolean {
+        // 总开关关闭：规则整体不生效（等价上帝模式里停用模块）
+        if (!ModuleGate.isEnabled()) return false
         val activityClass = runCatching { activity.componentName?.className }.getOrNull()
             ?: return false
         val rules = runCatching { ViewRuleManager.rulesForActivity(activityClass) }

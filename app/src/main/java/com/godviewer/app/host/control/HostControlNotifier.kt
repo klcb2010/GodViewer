@@ -53,6 +53,11 @@ object HostControlNotifier {
                 cancel(app)
                 return
             }
+            // 模块总开关关闭：不发布控制通知（没有入口自然也不能开编辑）
+            if (!HostPrefs.isModuleEnabled(app)) {
+                cancel(app)
+                return
+            }
             if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) {
                 GvLog.d(TAG, "notifications disabled, skip host control notify")
                 return
@@ -74,7 +79,11 @@ object HostControlNotifier {
                 app.getString(R.string.host_control_target_text, target.label, state)
             }
 
-            // 与目标通知一致：点通知体 = 开启/刷新编辑，不打开宿主 Activity
+            // 与目标通知一致：点通知体 / 主按钮 = 翻转编辑模式（已开显示「退出编辑」）
+            val editOn = target?.editEnabled == true
+            val editLabel = app.getString(
+                if (editOn) R.string.edit_mode_exit else R.string.edit_mode_enable,
+            )
             val enablePending = actionPending(app, ACTION_ENABLE, 1)
             val undoPending = actionPending(app, ACTION_UNDO, 2)
             val managePending = actionPending(app, ACTION_MANAGE_RULES, 3)
@@ -91,7 +100,7 @@ object HostControlNotifier {
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .addAction(
                     R.drawable.ic_action_edit_24,
-                    app.getString(R.string.edit_mode_enable),
+                    editLabel,
                     enablePending,
                 )
                 .addAction(

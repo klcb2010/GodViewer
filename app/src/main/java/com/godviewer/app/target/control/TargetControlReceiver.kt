@@ -17,6 +17,7 @@ import com.godviewer.app.shared.model.DialogRule
 import com.godviewer.app.shared.model.ViewRule
 import com.godviewer.app.target.edit.EditMode
 import com.godviewer.app.target.edit.EditModeNotification
+import com.godviewer.app.target.edit.ModuleGate
 import com.godviewer.app.target.flutter.FlutterRuleManager
 import com.godviewer.app.target.hook.hookers.ActivityLifecycleHooker
 import com.godviewer.app.target.mirror.RuleMirrorPush
@@ -53,9 +54,22 @@ object TargetControlReceiver {
                 }
                 when (intent.action) {
                     HostControlBridge.ACTION_ENABLE_EDIT -> {
-                        GvLog.i(TAG, "enable edit received")
-                        // setEnabled 内部会 refreshActivity / unwrap 或 wrap
-                        EditMode.setEnabled(true)
+                        // 明确设置优先；旧宿主（只发 action、不带 extra）按翻转处理，
+                        // 这样通知按钮点一下就切换，不依赖宿主侧可能过期的缓存状态
+                        val hasValue = intent.hasExtra(HostControlBridge.EXTRA_ENABLED)
+                        val target = if (hasValue) {
+                            intent.getBooleanExtra(HostControlBridge.EXTRA_ENABLED, false)
+                        } else {
+                            !EditMode.isEnabled()
+                        }
+                        GvLog.i(TAG, "enable edit received value=$target explicit=$hasValue")
+                        // setEnabled 内部会 refreshActivity / unwrap 或 wrap（幂等）
+                        EditMode.setEnabled(target)
+                    }
+                    HostControlBridge.ACTION_MODULE_STATE -> {
+                        val enabled = intent.getBooleanExtra(HostControlBridge.EXTRA_ENABLED, true)
+                        GvLog.i(TAG, "module state received enabled=$enabled")
+                        ModuleGate.setEnabled(enabled)
                     }
                     HostControlBridge.ACTION_UNDO -> {
                         val activity = ActivityLifecycleHooker.resumedActivity()
@@ -230,6 +244,7 @@ object TargetControlReceiver {
         }
         val filter = IntentFilter().apply {
             addAction(HostControlBridge.ACTION_ENABLE_EDIT)
+            addAction(HostControlBridge.ACTION_MODULE_STATE)
             addAction(HostControlBridge.ACTION_UNDO)
             addAction(HostControlBridge.ACTION_MANAGE_RULES)
             addAction(HostControlBridge.ACTION_DELETE_ALL_RULES)

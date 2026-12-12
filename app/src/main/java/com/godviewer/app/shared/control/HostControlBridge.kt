@@ -25,8 +25,21 @@ object HostControlBridge {
 
     const val ACTION_TARGET_FOREGROUND =
         "${BuildConfig.PACKAGE_NAME}.ACTION_TARGET_FOREGROUND"
+    /**
+     * 宿主→目标：切换编辑模式。带 [EXTRA_ENABLED] 为明确设置；
+     * 不带该 extra 时目标端按「翻转当前状态」处理（兼容旧宿主只发 action 的语义，
+     * 旧行为是固定开启）。
+     */
     const val ACTION_ENABLE_EDIT =
         "${BuildConfig.PACKAGE_NAME}.ACTION_ENABLE_EDIT"
+
+    /**
+     * 宿主→目标：「模块总开关」状态同步（[EXTRA_ENABLED]）。
+     * 关闭时目标端退出编辑模式、停止规则回放；宿主每次目标上前台也会补发一次，
+     * 保证目标进程冷启动后能拿到宿主当前状态（目标进程读不到宿主 prefs）。
+     */
+    const val ACTION_MODULE_STATE =
+        "${BuildConfig.PACKAGE_NAME}.ACTION_MODULE_STATE"
     const val ACTION_UNDO =
         "${BuildConfig.PACKAGE_NAME}.ACTION_UNDO"
     const val ACTION_MANAGE_RULES =
@@ -318,6 +331,49 @@ object HostControlBridge {
             }
             context.applicationContext.sendBroadcast(intent)
             GvLog.d(TAG, "dispatch $action -> $pkg")
+            true
+        }.onFailure {
+            GvLog.w(TAG, "dispatch failed action=$action pkg=$pkg", it)
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 宿主→目标：明确设置编辑模式开关（区别于 [dispatchToTarget] 的「无参 toggle」语义）。
+     * 用于通知按钮翻转、以及总开关关闭时强制退出编辑模式。
+     */
+    fun dispatchEditModeState(
+        context: Context,
+        targetPackage: String,
+        enabled: Boolean,
+    ): Boolean = dispatchEnabledState(context, targetPackage, ACTION_ENABLE_EDIT, enabled)
+
+    /** 宿主→目标：同步「模块总开关」状态。 */
+    fun dispatchModuleState(
+        context: Context,
+        targetPackage: String,
+        enabled: Boolean,
+    ): Boolean = dispatchEnabledState(context, targetPackage, ACTION_MODULE_STATE, enabled)
+
+    private fun dispatchEnabledState(
+        context: Context,
+        targetPackage: String,
+        action: String,
+        enabled: Boolean,
+    ): Boolean {
+        val pkg = targetPackage.trim()
+        if (pkg.isEmpty() || pkg == BuildConfig.PACKAGE_NAME) {
+            GvLog.d(TAG, "dispatch skip: bad package '$targetPackage' for $action")
+            return false
+        }
+        return runCatching {
+            val intent = Intent(action).apply {
+                setPackage(pkg)
+                putExtra(EXTRA_TOKEN, CONTROL_TOKEN)
+                putExtra(EXTRA_PACKAGE, pkg)
+                putExtra(EXTRA_ENABLED, enabled)
+            }
+            context.applicationContext.sendBroadcast(intent)
+            GvLog.d(TAG, "dispatch $action enabled=$enabled -> $pkg")
             true
         }.onFailure {
             GvLog.w(TAG, "dispatch failed action=$action pkg=$pkg", it)

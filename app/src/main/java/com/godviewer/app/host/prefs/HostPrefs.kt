@@ -78,6 +78,17 @@ object HostPrefs {
     }
 
     /**
+     * 首页「模块总开关」（**默认开启**）：关闭后目标端退出编辑模式、停止规则回放，
+     * 也不再发布本体控制通知。一键停用全部功能，语义等同上帝模式的总开关。
+     */
+    fun isModuleEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(HostPrefsNames.KEY_MODULE_ENABLED, true)
+
+    fun setModuleEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(HostPrefsNames.KEY_MODULE_ENABLED, enabled).apply()
+    }
+
+    /**
      * 每应用通知开关（规则管理页维护）：黑名单中的包在前台时不显示本体控制通知。
      * 仅首页开关打开时有意义。
      */

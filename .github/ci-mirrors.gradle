@@ -1,0 +1,24 @@
+// CI 专用 init script：GitHub runner 访问 Maven Central 会被 429 限流，这里把镜像放到仓库列表最前面，
+// 原仓库保留在后面兜底。只在 workflow 里用 -I 引入，不影响本地构建。
+def mirrors = [
+        'https://maven-central.storage-download.googleapis.com/maven2/',
+        'https://maven.aliyun.com/repository/central/',
+        'https://repo.huaweicloud.com/repository/maven/'
+]
+
+def prependMirrors = { repos ->
+    repos.clear()
+    for (m in mirrors) {
+        repos.maven { it.url = m }
+    }
+    repos.google()
+    repos.mavenCentral()
+    repos.gradlePluginPortal()
+}
+
+settingsEvaluated { settings ->
+    if (settings.pluginManagement != null) {
+        prependMirrors(settings.pluginManagement.repositories)
+    }
+    prependMirrors(settings.dependencyResolutionManagement.repositories)
+}

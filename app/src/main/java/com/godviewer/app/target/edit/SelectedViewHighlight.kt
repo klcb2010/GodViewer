@@ -16,7 +16,7 @@ import com.godviewer.app.target.hook.ModuleRes.moduleRes
 import java.lang.ref.WeakReference
 
 /**
- * 编辑模式下给「当前选中」控件画蓝色描边高亮。
+ * 编辑模式下给「当前选中」控件画红色描边高亮（比红框布局的 1dp 更粗，形成层级）。
  *
  * 在 decor 上盖一层模块自有 overlay，不改目标 background/foreground，
  * 避免干扰规则回放与缩略图。overlay 打 [IGNORE_HOOK]，不参与命中与 click 包装。
@@ -24,10 +24,10 @@ import java.lang.ref.WeakReference
 object SelectedViewHighlight {
 
     private const val TAG = "Highlight"
-    private const val STROKE_DP = 2.5f
+    private const val STROKE_DP = 3f
     private const val CORNER_DP = 4f
-    private const val FALLBACK_STROKE = 0xFF1565C0.toInt()
-    private const val FALLBACK_FILL = 0x331565C0
+    private const val FALLBACK_STROKE = 0xFFFF2D55.toInt()
+    private const val FALLBACK_FILL = 0x33FF2D55
 
     private var overlayRef: WeakReference<View>? = null
     private var targetRef: WeakReference<View>? = null

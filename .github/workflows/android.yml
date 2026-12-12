@@ -1,0 +1,78 @@
+name: Build
+
+on:
+  push:
+    branches: [ main, feature/edit-mode-ux ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Ensure Android SDK platform 37
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK=$SDK"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-37" >/dev/null 2>&1 || sdkmanager "platforms;android-37.0" >/dev/null 2>&1 || true
+          PLAT="$SDK/platforms"
+          ls "$PLAT" || true
+          # AGP 8.5.2 不认点分目录 android-37.0：改成整数 ApiLevel 并补软链（与本机同款处理）
+          if [ -d "$PLAT/android-37.0" ] && [ ! -e "$PLAT/android-37" ]; then
+            sed -i 's/^AndroidVersion.ApiLevel=.*/AndroidVersion.ApiLevel=37/' "$PLAT/android-37.0/source.properties" || true
+            sed -i 's|android-37\.0|android-37|g' "$PLAT/android-37.0/package.xml" || true
+            ln -s "$PLAT/android-37.0" "$PLAT/android-37"
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build debug apk
+        run: ./gradlew -I .github/ci-mirrors.gradle :app:assembleDebug --stacktrace
+
+      - name: Collect apk
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk dist/ || true
+          ls -l dist
+
+      - name: Inspect apk
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          echo "== apk: $APK"
+          AAPT2=$(ls $ANDROID_HOME/build-tools/*/aapt2 2>/dev/null | tail -1)
+          if [ -n "$AAPT2" ]; then "$AAPT2" dump badging "$APK" | head -12; else echo "aapt2 not found"; fi
+          unzip -l "$APK" | grep -E "META-INF/xposed|classes[0-9]*\.dex" || true
+
+      - name: Publish to release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-${{ github.run_number }}
+          name: CI build ${{ github.run_number }} (${{ github.sha }})
+          prerelease: true
+          body: |
+            GodViewer CI 产物（debug 签名，可直接安装）。
+            本版改动：编辑模式开关改为翻转语义（通知按钮显示「开启/退出」）、
+            编辑模式下新增红框布局视图、首页新增「模块总开关」。
+          files: dist/*.apk

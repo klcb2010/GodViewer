@@ -35,6 +35,9 @@ class HomeFragment : Fragment() {
     /** 同上，作用于「强制弹窗拦截」开关 */
     private var suppressPopupCallback = false
 
+    /** 同上，作用于「模块总开关」 */
+    private var suppressModuleCallback = false
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -89,6 +92,12 @@ class HomeFragment : Fragment() {
             onHostNotifyToggled(checked)
         }
 
+        refreshModuleSwitch()
+        binding.moduleEnableSwitch.setOnCheckedChangeListener { _, checked ->
+            if (suppressModuleCallback) return@setOnCheckedChangeListener
+            onModuleToggled(checked)
+        }
+
         // 弹窗拦截内测已放开：开关可用（默认开启见 HostPrefs.isPopupInterceptEnabled）
         refreshPopupInterceptSwitch()
         binding.popupInterceptSwitch.setOnCheckedChangeListener { _, checked ->
@@ -101,6 +110,7 @@ class HomeFragment : Fragment() {
         super.onResume()
         refreshActivationStatus()
         refreshHostNotifySwitch()
+        refreshModuleSwitch()
         refreshPopupInterceptSwitch()
         refreshStats()
     }
@@ -110,6 +120,7 @@ class HomeFragment : Fragment() {
         super.onHiddenChanged(hidden)
         if (!hidden && _binding != null) {
             refreshHostNotifySwitch()
+            refreshModuleSwitch()
             refreshPopupInterceptSwitch()
             refreshStats()
         }
@@ -133,6 +144,38 @@ class HomeFragment : Fragment() {
         binding.popupInterceptSwitch.isChecked =
             HostPrefs.isPopupInterceptEnabled(requireContext())
         suppressPopupCallback = false
+    }
+
+    private fun refreshModuleSwitch() {
+        suppressModuleCallback = true
+        binding.moduleEnableSwitch.isChecked = HostPrefs.isModuleEnabled(requireContext())
+        suppressModuleCallback = false
+    }
+
+    /**
+     * 首页「模块总开关」：关闭后目标端退出编辑模式、停止规则回放，本体控制通知也不再发布。
+     * 开关状态经广播同步给「最近目标」，目标每次上报前台时宿主还会补发一次，
+     * 保证目标进程冷启动后状态一致。
+     */
+    private fun onModuleToggled(enabled: Boolean) {
+        val ctx = requireContext()
+        HostPrefs.setModuleEnabled(ctx, enabled)
+        val target = HostControlBridge.currentTarget(ctx)
+        if (target != null) {
+            HostControlBridge.dispatchModuleState(ctx, target.packageName, enabled)
+            if (!enabled) {
+                // 关总开关：目标端立即退出编辑（红框/选中框/触摸拦截一并收起）
+                HostControlBridge.dispatchEditModeState(ctx, target.packageName, false)
+                HostControlBridge.saveTargetState(ctx, target.packageName, target.label, false)
+            }
+        }
+        EntryControlUi.refresh(ctx)
+        GvLog.i(TAG, "module switch enabled=$enabled target=${target?.packageName}")
+        Toast.makeText(
+            ctx,
+            if (enabled) R.string.module_enabled_toast else R.string.module_disabled_toast,
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     /** 右侧统计卡：镜像应用数 / 规则总数（视图 + 弹窗）/ 累计拦截次数（弹窗 + 控件） */

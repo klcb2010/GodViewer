@@ -140,6 +140,7 @@
     <string name="edit_mode_on">Enabled</string>
     <string name="edit_mode_off">Disabled</string>
     <string name="edit_mode_enable">Enable</string>
+    <string name="edit_mode_exit">Exit</string>
     <string name="reset">Reset Rule</string>
     <string name="undo">Undo</string>
     <string name="manage_rules">Manage Rules</string>
@@ -175,6 +176,10 @@
     <!-- Home: host notification switch (entry is host-notification only) -->
     <string name="home_host_notify_title">Host notification</string>
     <string name="home_host_notify_subtitle">Shows the edit entry in the notification bar</string>
+    <string name="home_module_title">Module master switch</string>
+    <string name="home_module_subtitle">Off = rules off, edit mode exits, no control notification</string>
+    <string name="module_enabled_toast">Module enabled</string>
+    <string name="module_disabled_toast">Module disabled</string>
     <string name="home_host_notify_on">Host notification enabled</string>
     <string name="home_host_notify_off">Host notification disabled</string>
     <string name="home_host_notify_need_permission">Notification permission is required to show the host notification. You can grant it in system settings.</string>

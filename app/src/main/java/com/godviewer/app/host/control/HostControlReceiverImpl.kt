@@ -106,24 +106,40 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 // 目标刚上报前台 = 其动态接收器已存活：重发此前被死进程丢弃的
                 // 编辑/导入命令（upsert 幂等），确认后自动出队 —— 离线导入打开即生效
                 PendingCommandStore.flush(app, pkg)
+                // 目标进程冷启动时总开关默认「开启」，这里补发宿主当前状态
+                // （目标进程读不到宿主 prefs，只能靠这条广播补齐）
+                HostControlBridge.dispatchModuleState(app, pkg, HostPrefs.isModuleEnabled(app))
                 GvLog.d(TAG, "foreground pkg=$pkg edit=$editEnabled")
             }
 
             HostControlNotifier.ACTION_ENABLE -> {
-                // 与目标通知点击一致：未开 → 开启；已开 → 不操作，只刷新文案
                 val target = HostControlBridge.currentTarget(app)
                 if (target == null) {
                     Toast.makeText(app, R.string.host_control_no_target, Toast.LENGTH_SHORT).show()
                     HostControlNotifier.refresh(app)
                     return
                 }
-                // 宿主缓存的 editEnabled 可能过期（目标进程被杀后未回报），
-                // 一律下发：目标端 setEnabled(true) 幂等，已开则只刷新
-                val ok = HostControlBridge.dispatchToTarget(app, HostControlBridge.ACTION_ENABLE_EDIT)
-                GvLog.i(TAG, "enable click: dispatch open edit pkg=${target.packageName} ok=$ok")
-                if (!ok) {
+                if (!HostPrefs.isModuleEnabled(app)) {
+                    Toast.makeText(app, R.string.module_disabled_toast, Toast.LENGTH_SHORT).show()
+                    HostControlNotifier.refresh(app)
+                    return
+                }
+                // 翻转语义：宿主缓存的 editEnabled 可能过期（目标进程被杀后未回报），
+                // 按缓存取反下发；目标端 setEnabled 幂等，完成后会回报真实状态
+                val desired = !target.editEnabled
+                val ok = HostControlBridge.dispatchEditModeState(app, target.packageName, desired)
+                if (ok) {
+                    // 乐观更新本地缓存，让通知文案/按钮立刻反映点击结果（目标上报后再校正）
+                    HostControlBridge.saveTargetState(
+                        app,
+                        target.packageName,
+                        target.label,
+                        desired,
+                    )
+                } else {
                     Toast.makeText(app, R.string.host_control_no_target, Toast.LENGTH_SHORT).show()
                 }
+                GvLog.i(TAG, "edit toggle: pkg=${target.packageName} enabled=$desired ok=$ok")
                 HostControlNotifier.refresh(app)
             }
 
