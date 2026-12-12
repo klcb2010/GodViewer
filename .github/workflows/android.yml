@@ -43,6 +43,16 @@ jobs:
             sed -i 's|android-37\.0|android-37|g' "$PLAT/android-37.0/package.xml" || true
             ln -s "$PLAT/android-37.0" "$PLAT/android-37"
           fi
+          # 新版 SDK 镜像不再带 tools/support/annotations.jar，而 kapt 的 classpath snapshot
+          # transform 碰到缺失条目会直接 "Check failed"（Kotlin 1.9.24 + Gradle 8.7）。
+          SUP="$SDK/tools/support"
+          mkdir -p "$SUP" /tmp/emptyjar
+          if [ ! -s "$SUP/annotations.jar" ] || ! unzip -l "$SUP/annotations.jar" >/dev/null 2>&1; then
+            echo "placeholder annotations.jar (was missing/broken)"
+            rm -f "$SUP/annotations.jar"
+            jar cf "$SUP/annotations.jar" -C /tmp/emptyjar .
+          fi
+          ls -l "$SUP/annotations.jar"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
