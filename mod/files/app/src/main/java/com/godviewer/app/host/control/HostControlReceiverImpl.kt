@@ -100,6 +100,12 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 if (pkg.isBlank()) return
                 val label = intent.getStringExtra(HostControlBridge.EXTRA_LABEL).orEmpty()
                 val editEnabled = intent.getBooleanExtra(HostControlBridge.EXTRA_EDIT_ENABLED, false)
+                runCatching {
+                    val prev = HostControlBridge.currentTarget(app)
+                    GvLog.i(TAG, "[GV-EDIT-DIAG] host.recv.foreground pkg=" + pkg +
+                        " edit=" + editEnabled + " prevPkg=" + prev?.packageName +
+                        " changed=" + (prev?.packageName != pkg))
+                }
                 HostControlBridge.saveTargetState(app, pkg, label, editEnabled)
                 // 目标不再发布自己的编辑模式通知，这里只需按开关刷新本体控制通知
                 HostControlNotifier.refresh(app)
@@ -128,6 +134,9 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 // 按缓存取反下发；目标端 setEnabled 幂等，完成后会回报真实状态
                 val desired = !target.editEnabled
                 val lastReportAt = target.updatedAt
+                GvLog.i(TAG, "[GV-EDIT-DIAG] host.send pkg=" + target.packageName +
+                    " action=ENABLE_EDIT desired=" + desired +
+                    " cached=" + target.editEnabled + " at=" + System.currentTimeMillis())
                 val ok = HostControlBridge.dispatchEditModeState(app, target.packageName, desired)
                 if (ok) {
                     // 乐观更新本地缓存，让通知文案/按钮立刻反映点击结果（目标上报后再校正）
@@ -144,6 +153,7 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 } else {
                     Toast.makeText(app, R.string.host_control_no_target, Toast.LENGTH_SHORT).show()
                 }
+                GvLog.i(TAG, "[GV-EDIT-DIAG] host.send.result pkg=" + target.packageName + " ok=" + ok)
                 GvLog.i(TAG, "edit toggle: pkg=${target.packageName} enabled=$desired ok=$ok")
                 HostControlNotifier.refresh(app)
             }

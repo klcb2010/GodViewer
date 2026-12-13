@@ -48,7 +48,17 @@ object EditMode {
     }
 
     fun setEnabled(value: Boolean) {
+        val diagT0 = System.currentTimeMillis()
+        val diagBefore = enabled
         runCatching {
+            runCatching {
+                val r = ActivityLifecycleHooker.resumedActivity()
+                GvLog.i(TAG, "[GV-EDIT-DIAG] edit.setEnabled.in value=" + value +
+                    " before=" + diagBefore + " module=" + ModuleGate.isEnabled() +
+                    " resumed=" + r?.javaClass?.simpleName +
+                    " liveA=" + ActivityLifecycleHooker.liveActivities().size +
+                    " knownA=" + EditModeTouchInterceptor.knownActivities().size)
+            }
             if (value && !ModuleGate.isEnabled()) {
                 GvLog.d(TAG, "ignore enable: module disabled")
                 // 关键：被总开关拒绝时也要回报真实状态（false），
@@ -92,6 +102,11 @@ object EditMode {
             // 关键：刷新所有存活 Activity（只刷 resumed 时，弹窗/多窗口场景会「点了没反应」）
             val activities = refreshAllActivities(value)
 
+            runCatching {
+                GvLog.i(TAG, "[GV-EDIT-DIAG] edit.setEnabled.mid enabled=" + enabled +
+                    " changed=" + changed + " refreshed=" + activities.size +
+                    " touchHooked=" + EditModeTouchInterceptor.isTouchHooked())
+            }
             if (value) {
                 val anchor = ActivityLifecycleHooker.resumedActivity() ?: activities.firstOrNull()
                 runCatching { RedFrameOverlay.attach(anchor) }
@@ -120,7 +135,12 @@ object EditMode {
                     )
                 }
             }
+            runCatching {
+                GvLog.i(TAG, "[GV-EDIT-DIAG] edit.setEnabled.out enabled=" + enabled +
+                    " took=" + (System.currentTimeMillis() - diagT0) + "ms")
+            }
         }.onFailure {
+            GvLog.e(TAG, "[GV-EDIT-DIAG] edit.setEnabled.FAIL value=" + value, it)
             GvLog.e(TAG, "setEnabled($value) failed", it)
         }
     }

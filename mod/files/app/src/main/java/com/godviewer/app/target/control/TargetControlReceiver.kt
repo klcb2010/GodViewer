@@ -48,7 +48,13 @@ object TargetControlReceiver {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (context == null || intent == null) return
                 val token = intent.getStringExtra(HostControlBridge.EXTRA_TOKEN)
-                if (token != HostControlBridge.CONTROL_TOKEN) {
+                val tokenOk = token == HostControlBridge.CONTROL_TOKEN
+                val procName = runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName() else ""
+                }.getOrDefault("")
+                GvLog.i(TAG, "[GV-EDIT-DIAG] target.recv proc=" + procName +
+                    " pkg=" + appRef?.packageName + " action=" + intent.action + " tokenOk=" + tokenOk)
+                if (!tokenOk) {
                     GvLog.w(TAG, "reject command: bad token")
                     return
                 }
@@ -62,6 +68,8 @@ object TargetControlReceiver {
                         } else {
                             !EditMode.isEnabled()
                         }
+                        GvLog.i(TAG, "[GV-EDIT-DIAG] target.enableEdit explicit=" + hasValue +
+                            " value=" + target + " current=" + EditMode.isEnabled() + " -> setEnabled")
                         GvLog.i(TAG, "enable edit received value=$target explicit=$hasValue")
                         // setEnabled 内部会 refreshActivity / unwrap 或 wrap（幂等）
                         EditMode.setEnabled(target)
