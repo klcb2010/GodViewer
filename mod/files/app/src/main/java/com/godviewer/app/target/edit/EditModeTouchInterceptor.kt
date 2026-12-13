@@ -34,6 +34,24 @@ import kotlin.math.abs
  */
 object EditModeTouchInterceptor {
     private val downByActivity = WeakHashMap<Activity, DownState>()
+
+    /**
+     * 我们真正 hook 过 / 处理过触摸的 Activity。
+     * 退出编辑时必须逐个 [refreshActivity] 解包 click wrapper，否则 wrapper 还在，
+     * 点控件会继续弹属性框 —— 表现就是"退不出编辑模式"。
+     * （`ActivityLifecycleHooker.liveActivities()` 在某些 app 上可能为空，这里做独立兜底）
+     */
+    private val knownActivityRefs = java.util.concurrent.CopyOnWriteArrayList<WeakReference<Activity>>()
+
+    fun knownActivities(): List<Activity> {
+        val out = ArrayList<Activity>(knownActivityRefs.size)
+        val it = knownActivityRefs.iterator()
+        while (it.hasNext()) {
+            val a = it.next().get()
+            if (a == null || a.isFinishing) it.remove() else out.add(a)
+        }
+        return out
+    }
     private var touchHooked = false
 
     private const val TAG = "Touch"
@@ -90,6 +108,7 @@ object EditModeTouchInterceptor {
      * 编辑关：仅 unwrap 已有 wrapper；编辑开：wrap + 可选 forceClickable。
      */
     fun refreshActivity(activity: Activity?, forceClickable: Boolean = true) {
+        if (activity != null) remember(activity)
         val decor = activity?.window?.decorView as? ViewGroup
         if (decor == null) {
             GvLog.w(TAG, "refreshActivity skip: no decor activity=$activity")
@@ -135,7 +154,13 @@ object EditModeTouchInterceptor {
         runCatching { FlutterMaskController.refresh() }
     }
 
+    private fun remember(activity: Activity) {
+        if (knownActivityRefs.any { it.get() === activity }) return
+        knownActivityRefs.add(WeakReference(activity))
+    }
+
     private fun handleEditTap(activity: Activity, event: MotionEvent): Boolean {
+        remember(activity)
         // 手动框选区域浮层激活期间：完全放行触摸给框选层处理
         if (FlutterAreaSelector.isActive()) return false
         val slop = ViewConfiguration.get(activity).scaledTouchSlop

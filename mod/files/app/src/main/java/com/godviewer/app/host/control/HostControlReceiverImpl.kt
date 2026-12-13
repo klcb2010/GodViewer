@@ -278,16 +278,23 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
      * 没有被目标接收（进程被杀 / 广播丢失 / 状态机拒绝），补发一次「翻转」请求。
      */
     private fun verifyToggleLater(app: Context, pkg: String, lastReportAt: Long) {
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            runCatching {
-                val cur = HostControlBridge.currentTarget(app)
-                if (cur == null || cur.packageName != pkg) return@postDelayed
-                if (cur.updatedAt <= lastReportAt) {
-                    GvLog.w(TAG, "toggle verify: no report from $pkg, resend toggle")
-                    HostControlBridge.dispatchEditModeToggle(app, pkg)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        // 最多补发 3 次：目标进程被冻结时第一次广播常常送不到，唤醒后才有机会收到
+        val delays = longArrayOf(1200L, 2600L, 4200L)
+        for (delay in delays) {
+            handler.postDelayed({
+                runCatching {
+                    val cur = HostControlBridge.currentTarget(app)
+                    if (cur == null || cur.packageName != pkg) return@postDelayed
+                    if (cur.updatedAt <= lastReportAt) {
+                        GvLog.w(TAG, "toggle verify(${delay}ms): no report from $pkg, resend toggle")
+                        HostControlBridge.dispatchEditModeToggle(app, pkg)
+                    } else {
+                        GvLog.d(TAG, "toggle verify(${delay}ms): target reported, ok")
+                    }
                 }
-            }
-        }, 1500L)
+            }, delay)
+        }
     }
 
 }

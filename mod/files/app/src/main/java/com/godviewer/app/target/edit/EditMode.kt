@@ -121,7 +121,14 @@ object EditMode {
         val activities = runCatching {
             val live = ActivityLifecycleHooker.liveActivities().toList()
             val resumed = ActivityLifecycleHooker.resumedActivity()
-            if (resumed != null && live.none { it === resumed }) live + resumed else live
+            val known = EditModeTouchInterceptor.knownActivities()
+            // 三路合并去重：框架登记的存活表 + 当前 resumed + 我们 hook 过的 Activity。
+            // 任一路为空都不影响退出编辑时的 click wrapper 解包（否则会"退不出编辑"）。
+            val merged = ArrayList<Activity>(live.size + known.size + 2)
+            for (a in live + listOfNotNull(resumed) + known) {
+                if (merged.none { it === a }) merged.add(a)
+            }
+            merged
         }.getOrDefault(emptyList())
         if (activities.isEmpty()) {
             GvLog.w(TAG, "no live activity to refresh (edit=$editOn)")
