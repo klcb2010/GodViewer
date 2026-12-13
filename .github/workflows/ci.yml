@@ -1,0 +1,148 @@
+name: GodViewer Build
+
+# 触发：
+#   push main（改代码/mod 就出包，纯文档改动跳过）
+#   每天 04:00（北京时间）定时同步上游 tobbytian/GodViewer
+#   手动：mode=release 出包并发布，mode=build 只构建
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'release = 构建并发布 Release；build = 只构建不发'
+        type: choice
+        options: [release, build]
+        default: release
+  schedule:
+    - cron: '0 20 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: godviewer-build
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/tobbytian/GodViewer.git
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # 版本号靠 git tag 推断，必须带 tag 与共同祖先
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # ---------- 1. 定时同步上游（保护 README / mod / .github） ----------
+      - name: Sync upstream
+        id: sync
+        if: github.event_name == 'schedule'
+        run: bash mod/sync_upstream.sh
+
+      # ---------- 2. 注入本地定制 ----------
+      - name: Apply mod
+        run: bash mod/apply.sh
+
+      # ---------- 3. 版本号：上游 x.y.z + 本地递减小数点 ----------
+      - name: Compute version
+        id: ver
+        run: bash mod/patch/version.sh
+
+      - name: Inject version
+        run: |
+          python3 mod/patch/set_version.py app/build.gradle \
+            "${{ steps.ver.outputs.version }}" "${{ steps.ver.outputs.code }}"
+          grep -n "^def RELEASE_VERSION" app/build.gradle
+
+      # ---------- 4. 构建环境 ----------
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Ensure Android SDK platform 37
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK=$SDK"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-37" >/dev/null 2>&1 || sdkmanager "platforms;android-37.0" >/dev/null 2>&1 || true
+          PLAT="$SDK/platforms"
+          ls "$PLAT" || true
+          # AGP 8.5.2 不认点分目录 android-37.0：改成整数 ApiLevel 并补软链
+          if [ -d "$PLAT/android-37.0" ] && [ ! -e "$PLAT/android-37" ]; then
+            sed -i 's/^AndroidVersion.ApiLevel=.*/AndroidVersion.ApiLevel=37/' "$PLAT/android-37.0/source.properties" || true
+            sed -i 's|android-37\.0|android-37|g' "$PLAT/android-37.0/package.xml" || true
+            ln -s "$PLAT/android-37.0" "$PLAT/android-37"
+          fi
+          # 新版 SDK 镜像不再带 tools/support/annotations.jar，kapt 的 classpath snapshot
+          # transform 碰到缺失条目会 "Check failed"（Kotlin 1.9.24 + Gradle 8.7）
+          SUP="$SDK/tools/support"
+          mkdir -p "$SUP" /tmp/emptyjar
+          if [ ! -s "$SUP/annotations.jar" ] || ! unzip -l "$SUP/annotations.jar" >/dev/null 2>&1; then
+            echo "placeholder annotations.jar (was missing/broken)"
+            rm -f "$SUP/annotations.jar"
+            jar cf "$SUP/annotations.jar" -C /tmp/emptyjar .
+          fi
+          ls -l "$SUP/annotations.jar"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # ---------- 5. 构建 ----------
+      - name: Build debug apk
+        run: ./gradlew -I .github/ci-mirrors.gradle :app:assembleDebug --stacktrace
+
+      - name: Collect apk
+        run: |
+          mkdir -p dist
+          APK="$(ls app/build/outputs/apk/debug/*.apk | head -1)"
+          cp "$APK" "dist/GodViewer-${{ steps.ver.outputs.version }}.apk"
+          ls -l dist
+
+      - name: Inspect apk
+        run: |
+          APK="$(ls dist/*.apk | head -1)"
+          echo "== apk: $APK"
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -1)
+          if [ -n "$AAPT2" ]; then "$AAPT2" dump badging "$APK" | head -6; else echo "aapt2 not found"; fi
+          echo "== xposed entries"
+          unzip -l "$APK" | grep -i "META-INF/xposed" || echo "MISSING xposed entries!"
+          echo "== java_init.list"
+          unzip -p "$APK" META-INF/xposed/java_init.list || true
+          echo "== pickbar/pickbar resources"
+          unzip -l "$APK" | grep -ci "pickbar" || true
+
+      # ---------- 6. 发布 ----------
+      - name: Publish release
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: v${{ steps.ver.outputs.version }}
+          make_latest: true
+          body: |
+            **v${{ steps.ver.outputs.version }}**（debug 签名，可直接安装）
+
+            - 上游基线：tobbytian/GodViewer `${{ steps.ver.outputs.upstream }}`
+            - 本地构建序号：第 ${{ steps.ver.outputs.serial }} 次（版本号小数点后一位）
+            - versionCode：`${{ steps.ver.outputs.code }}`
+            - 构建提交：`${{ github.sha }}`
+
+            本仓库主树与上游一致，本地定制全部由 `mod/` 在构建时注入：
+            编辑模式开关翻转语义、红框布局视图、模块总开关、上帝模式同款右侧精准定位条。
+          files: dist/*.apk
+
+      # ---------- 7. 把上游同步结果推回（GITHUB_TOKEN 触发的 push 不会再触发 workflow） ----------
+      - name: Push upstream sync
+        if: github.event_name == 'schedule' && steps.sync.outputs.synced == 'true'
+        continue-on-error: true
+        run: git push origin HEAD:main

@@ -1,0 +1,14 @@
+a764d844e9026cffdd524437ebb9085f96beb6dd0e3bddd4b4845a6679bf9a65 app/src/main/java/com/godviewer/app/host/control/HostControlNotifier.kt
+81bbe3d771c3619e4cc0c6a9a1bf08346cfe430e2517cfd64a29d23ce4d02bb7 app/src/main/java/com/godviewer/app/host/control/HostControlReceiverImpl.kt
+925e80301bfb38527fe733f5590198fc0f19f6d02d296be21e4e05b97cb01e7d app/src/main/java/com/godviewer/app/host/prefs/HostPrefs.kt
+9ab59460c2d0917444b223b34bc6cc71c2cf31f42373eb16eb8c4447db8fee60 app/src/main/java/com/godviewer/app/host/ui/HomeFragment.kt
+d459e6fd89903e0d15d617822c80df6af51ac6fd692b912e1fdc71410a5050f2 app/src/main/java/com/godviewer/app/shared/HostPrefsNames.kt
+2bd1e29cd17a4c86ece06539778dba7526a2147f57a56098518f6ad5e61d8d02 app/src/main/java/com/godviewer/app/shared/control/HostControlBridge.kt
+43d41bf5e60e7f59502a6a4613d370d7e65a30665606f6bdf8e741439cc13ab2 app/src/main/java/com/godviewer/app/target/control/TargetControlReceiver.kt
+97300b873ee8414a738260685fd823c9560401cff7552a1f6923a0cb0ace0bca app/src/main/java/com/godviewer/app/target/edit/EditMode.kt
+fa1a757ffa72876631f8c21e97231e55d9e42b7c704cb438de5042dddfc48782 app/src/main/java/com/godviewer/app/target/edit/EditModeTouchInterceptor.kt
+28ec68428e2a484fa2c08f749e9ba42bff6c986f8e3e81f1e6d97c973cbf502d app/src/main/java/com/godviewer/app/target/edit/SelectedViewHighlight.kt
+bec0b6ba162b5d75459ae0dc5e02ede1e8be7e90f581c2ee0962d610135e7205 app/src/main/java/com/godviewer/app/target/hook/hookers/ActivityLifecycleHooker.kt
+65ecebd59a13056fac915ee28490fd86a830fa48b85d87ad65c03876e730e664 app/src/main/res/layout/fragment_home.xml
+8ccc0215871bfe1b64e1353ce359ffbb2a0d8d1796acf2746ebb09902cb9f97e app/src/main/res/values/strings.xml
+baf157d26ce0df8ad3274d49ba2d50ae98c6c140f29d76be8f02a3f7d363e6b6 app/src/main/res/values-zh-rCN/strings.xml
