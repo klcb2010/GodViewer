@@ -91,6 +91,8 @@ object EditMode {
             } else {
                 if (changed) GvLog.i(TAG, "edit mode -> false pkg=${app?.packageName}")
                 // 退出编辑：去掉选中高亮、红框布局与精准定位条，避免残留在目标界面
+                runCatching { EditTouchLayer.detach() }
+                    .onFailure { GvLog.e(TAG, "detach touch layer failed", it) }
                 runCatching { RedFrameOverlay.detach() }
                     .onFailure { GvLog.e(TAG, "detach red frame failed", it) }
                 runCatching { ViewPickBar.hide() }
@@ -111,6 +113,9 @@ object EditMode {
                 val anchor = ActivityLifecycleHooker.resumedActivity() ?: activities.firstOrNull()
                 runCatching { RedFrameOverlay.attach(anchor) }
                     .onFailure { GvLog.e(TAG, "attach red frame failed", it) }
+                // 全屏触摸拦截层：不依赖 dispatchTouchEvent hook，确保点击一定被吃掉
+                runCatching { EditTouchLayer.attach(anchor ?: activities.firstOrNull()) }
+                    .onFailure { GvLog.e(TAG, "attach touch layer failed", it) }
             }
 
             // Flutter 语义树随编辑开关（有 flutter 规则时退出编辑仍保持开启）

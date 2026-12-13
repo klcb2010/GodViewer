@@ -108,9 +108,16 @@ class ActivityLifecycleHooker : IHooker {
                         replay(activity, captureThumbs = true)
                         registerLayoutListener(activity)
                         installQuickToggle()
-                        // 编辑模式跨 Activity 切换：红框层要重挂到新的 decorView
+                        // 编辑模式跨 Activity 切换：红框 / 触摸拦截层 / click 包装都要重挂到新 Activity
                         if (EditMode.isEnabled()) {
                             runCatching { RedFrameOverlay.attach(activity) }
+                            runCatching { com.godviewer.app.target.edit.EditTouchLayer.attach(activity) }
+                            runCatching { EditModeTouchInterceptor.refreshActivity(activity) }
+                            GvLog.i(
+                                TAG,
+                                "[GV-EDIT-DIAG] postResume.editAttach cls=" + activity.javaClass.name +
+                                    " layer=" + com.godviewer.app.target.edit.EditTouchLayer.isAttached(),
+                            )
                         }
                     }.onFailure {
                         GvLog.e(TAG, "onPostResume hook failed", it)
@@ -134,6 +141,7 @@ class ActivityLifecycleHooker : IHooker {
                         unregisterLayoutListener(activity)
                         SelectedViewHighlight.clearIfActivity(activity)
                         RedFrameOverlay.detachIfActivity(activity)
+                        runCatching { com.godviewer.app.target.edit.EditTouchLayer.detachIfActivity(activity) }
                         lastPreDrawReplayAt.remove(activity)
                     }.onFailure {
                         GvLog.e(TAG, "onDestroy hook failed", it)

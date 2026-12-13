@@ -151,6 +151,8 @@ object EditModeTouchInterceptor {
         runCatching {
             GvLog.i(TAG, "[GV-EDIT-DIAG] refresh.act cls=" + activity?.javaClass?.name +
                 " decor=" + decor.javaClass?.name + " decorChildren=" + diagChildren +
+                " decorSize=" + decor.width + "x" + decor.height +
+                " shown=" + decor.isShown + " attached=" + decor.isAttachedToWindow +
                 " edit=" + editOn + " wrap=" + editOn + " force=" + force +
                 " touchHooked=" + touchHooked +
                 " took=" + (System.currentTimeMillis() - diagT0) + "ms")
@@ -169,6 +171,32 @@ object EditModeTouchInterceptor {
         }
         // Activity 切换后 decor 可能重建，flutter 遮罩需要在新 decor 上重挂
         runCatching { FlutterMaskController.refresh() }
+    }
+
+    /**
+     * 编辑模式下「一次有效点击」的统一处理（供 [EditTouchLayer] 全屏拦截层调用）。
+     * 与 dispatchTouchEvent hook 内的逻辑一致：命中 → 定位条 / 属性框；未命中 → 消费。
+     */
+    fun performEditTap(activity: Activity, rawX: Float, rawY: Float): Boolean {
+        val target = ViewHitUtil.findEditTarget(activity.window.decorView, rawX, rawY) ?: run {
+            GvLog.i(TAG, "[GV-EDIT-DIAG] layer.tap.miss consumed at " + rawX + "," + rawY)
+            return true
+        }
+        GvLog.i(TAG, "[GV-EDIT-DIAG] layer.tap.hit cls=" + target.javaClass.name +
+            " size=" + target.width + "x" + target.height)
+        if (FlutterBridge.engineCaptured && FlutterBridge.isFlutterSurface(target)) {
+            runCatching { FlutterEditCoordinator.handleEditTap(activity, rawX, rawY) }
+                .onFailure { GvLog.e(TAG, "flutter edit tap failed", it) }
+            return true
+        }
+        val picked = runCatching { ViewPickBar.show(activity, target) }.getOrDefault(false)
+        if (picked) {
+            HostControlBridge.reportControlIntercepted(activity, activity.packageName)
+            return true
+        }
+        val dispatched = runCatching { ViewDispatcher.dispatch(target) }.getOrDefault(false)
+        if (dispatched) HostControlBridge.reportControlIntercepted(activity, activity.packageName)
+        return dispatched
     }
 
     private fun remember(activity: Activity) {
