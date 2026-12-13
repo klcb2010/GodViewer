@@ -321,6 +321,8 @@ object ViewPickBar {
      */
     private fun blockCurrent() {
         val view = currentTarget() ?: return
+        val before = runCatching { ViewRuleManager.allRules().size }.getOrDefault(-1)
+        var savedKey = ""
         runCatching {
             SelectedViewHighlight.clear()
             val activity = ViewRuleManager.activityFor(view)
@@ -336,11 +338,21 @@ object ViewPickBar {
                 view.visibility = View.GONE
             }
             blockedRules.add(rule)
-            GvLog.d(TAG, "block rule saved ${view.javaClass.simpleName} total=${blockedRules.size}")
+            savedKey = rule.key().toString()
+            GvLog.d(TAG, "block rule saved ${view.javaClass.simpleName} key=$savedKey")
         }.onFailure {
             GvLog.e(TAG, "block failed, fallback to plain GONE", it)
             runCatching { view.visibility = View.GONE }
         }
+        // 可见反馈：让"到底有没有写成规则"当场可见，不用等重启才知道
+        val after = runCatching { ViewRuleManager.allRules().size }.getOrDefault(-1)
+        val persistState = runCatching { ViewRuleManager.isPersistent() }.getOrDefault(false)
+        val msg = when {
+            savedKey.isEmpty() -> "✖ 规则未生成（该控件无法定位），仅临时隐藏"
+            after > before -> "✔ 已记录规则：$before → $after 条${if (persistState) "" else "（⚠未落盘）"}"
+            else -> "⚠ 规则已覆盖写入（仍是 $after 条）${if (persistState) "" else "（⚠未落盘）"}"
+        }
+        toast(decorRef?.get()?.context, msg)
         nodes.removeAt(index)
         index = index.coerceIn(0, (nodes.size - 1).coerceAtLeast(0))
         sliderRef?.get()?.max = (nodes.size - 1).coerceAtLeast(0)
@@ -398,6 +410,11 @@ object ViewPickBar {
                 if (out.size >= MAX_NODES) return
             }
         }
+    }
+
+    private fun toast(context: Context?, msg: String) {
+        val ctx = context ?: return
+        runCatching { android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show() }
     }
 
     private fun dp(context: Context, v: Float): Float = v * context.resources.displayMetrics.density
