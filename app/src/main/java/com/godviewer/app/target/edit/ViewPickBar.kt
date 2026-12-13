@@ -2,38 +2,44 @@ package com.godviewer.app.target.edit
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
+import android.widget.SeekBar
+import com.godviewer.app.R
 import com.godviewer.app.shared.GvLog
 import com.godviewer.app.shared.IGNORE_HOOK
 import com.godviewer.app.target.dispatch.ViewDispatcher
+import com.godviewer.app.target.hook.ModuleRes.moduleRes
 import java.lang.ref.WeakReference
 
 /**
- * 编辑模式的「精准定位条」（对齐上帝模式 node selector 的形态）。
+ * 编辑模式的「精准定位条」——完全对标上帝模式 Xposed-GodMode 的 node selector。
  *
- * 点选控件后不立刻弹编辑框，先在屏幕底部浮出一条：
+ * 版式照抄 GodMode `res/layout/layout_node_selector.xml`：
+ * 右侧贴边、64dp 宽 × 420dp 高、白底 8dp 圆角（translationZ 9dp），自上而下：
  *
- * ```
- *   ●                                    ×      ← 上层：状态点 + 关闭
- *   [ ↑ ] [ ↓ ] [ 父 ] [ 子 ] [ 编辑 ]           ← 下层：五个按钮
- * ```
+ *   ┌────────┐
+ *   │  ║     │  ← 竖直 SeekBar（原控件 160x64，rotation=-90、layoutDirection=rtl）
+ *   │  ║     │     遍历整屏节点，拖动即选中（那个"蓝点"就是它的 thumb）
+ *   ├────────┤
+ *   │   ⊘    │  ← 49dp 浅灰区（#f5f5f5，上直角下圆角）：屏蔽当前控件
+ *   │   ↩    │  ← 撤销上一次屏蔽
+ *   │   ⇄    │  ← 面板左右换边（避开被遮挡区域）
+ *   │   ↑    │  ← 上一个节点
+ *   │   ↓    │  ← 下一个节点
+ *   └────────┘
  *
- * - 「↑」「↓」：在先序遍历序列里取上一个 / 下一个节点（跨层级、跨兄弟）；
- * - 「父」「子」：沿 View 树跳一级；
- * - 「编辑」：对当前节点打开属性弹窗。
- *
- * 约束：
- * - 整条 bar 及其子 View 全部打 [IGNORE_HOOK]，不参与命中、不进节点列表、不被红框画到；
- * - 条上区域的触摸由 [hitTest] 在编辑拦截器里直接放行，保证按钮收得到点击；
- * - 只用系统控件 + 代码绘制背景（注入侧禁止引用模块 @drawable/@color）；
- * - 只用 WeakReference 持有 View，避免泄漏目标 Activity。
+ * 与 GodMode 的差异（本模块需要）：
+ * - 再次点击「当前已选中的那个控件」= 打开属性编辑弹窗（上帝模式没有属性弹窗）；
+ * - 屏蔽只作用于当前进程（直接 GONE），撤销把它还原，不写任何规则文件；
+ * - 整条面板打 [IGNORE_HOOK]，触摸由 [hitTest] 在编辑拦截器里整段放行。
  */
 object ViewPickBar {
 
@@ -41,38 +47,37 @@ object ViewPickBar {
     private const val MAX_NODES = 3000
     private const val MAX_DEPTH = 48
 
-    // 颜色：与截图一致的深灰底 + 更深按钮 + 绿色状态点
-    private const val BG_COLOR = 0xF2202023.toInt()
-    private const val BTN_COLOR = 0xFF2E2E33.toInt()
-    private const val BTN_ACCENT = 0xFF3C3C43.toInt()
-    private const val TEXT_COLOR = 0xFFFFFFFF.toInt()
-    private const val DOT_OK = 0xFF34D058.toInt()
-    private const val DOT_WARN = 0xFFFF9F0A.toInt()
+    // 颜色（对齐 GodMode 的 rounded_bg_full / rounded_bg_bottom_background）
+    private const val BG_WHITE = 0xFFFFFFFF.toInt()
+    private const val ZONE_GRAY = 0xFFF5F5F5.toInt()
+    private const val ACCENT = 0xFF4A9EFF.toInt()
 
-    private var barRef: WeakReference<LinearLayout>? = null
+    private var panelRef: WeakReference<LinearLayout>? = null
     private var decorRef: WeakReference<ViewGroup>? = null
-    private var dotRef: WeakReference<View>? = null
+    private var sliderRef: WeakReference<SeekBar>? = null
 
     private var nodes: MutableList<WeakReference<View>> = ArrayList()
     private var index = 0
+    private val undoStack = ArrayList<Pair<WeakReference<View>, Int>>()
+    private var atLeft = false
 
-    fun isShowing(): Boolean = barRef?.get()?.getParent() != null
+    fun isShowing(): Boolean = panelRef?.get()?.getParent() != null
 
     fun currentTarget(): View? = nodes.getOrNull(index)?.get()
 
-    /** 命中判定：坐标是否落在定位条上（用于让编辑拦截器放行这些触摸） */
+    /** 坐标是否落在定位条上（编辑拦截器据此整段放行，保证滑块与按钮收得到触摸） */
     fun hitTest(rawX: Float, rawY: Float): Boolean {
-        val bar = barRef?.get() ?: return false
-        if (bar.getParent() == null || bar.visibility != View.VISIBLE) return false
+        val panel = panelRef?.get() ?: return false
+        if (panel.getParent() == null || panel.visibility != View.VISIBLE) return false
         val loc = IntArray(2)
-        bar.getLocationOnScreen(loc)
-        return rawX >= loc[0] && rawX < loc[0] + bar.width &&
-            rawY >= loc[1] && rawY < loc[1] + bar.height
+        panel.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX < loc[0] + panel.width &&
+            rawY >= loc[1] && rawY < loc[1] + panel.height
     }
 
     /**
      * 显示定位条并定位到 [anchor]。
-     * @return true 表示已成功接管（调用方据此跳过原本的「直接弹编辑框」）
+     * @return true 表示已接管本次点击（调用方跳过原本的「直接弹编辑框」）
      */
     fun show(activity: Activity?, anchor: View): Boolean {
         if (!EditMode.isEnabled()) return false
@@ -81,63 +86,58 @@ object ViewPickBar {
             return false
         }
         if (!anchor.isAttachedToWindow) {
-            GvLog.w(TAG, "show: anchor detached ${anchor.javaClass.name}")
+            GvLog.w(TAG, "show: anchor detached")
             return false
+        }
+        // 再次点同一个控件 = 进入属性编辑（本模块特有的入口）
+        if (isShowing() && decorRef?.get() === decor && currentTarget() === anchor) {
+            GvLog.d(TAG, "second tap on same view -> edit")
+            editCurrent()
+            return true
         }
         val list = runCatching { collectNodes(decor) }.getOrElse {
             GvLog.e(TAG, "collectNodes failed", it)
             return false
         }
         if (list.isEmpty()) {
-            GvLog.w(TAG, "show: empty node list")
+            GvLog.w(TAG, "show: empty nodes")
             return false
         }
         nodes = list
         val found = list.indexOfFirst { it.get() === anchor }
         index = if (found >= 0) found else 0
 
-        // 已显示在同一 decor 上：只刷新定位
         if (isShowing() && decorRef?.get() === decor) {
+            sliderRef?.get()?.let { if (it.max != nodes.size - 1) it.max = nodes.size - 1 }
+            if (sliderRef?.get()?.progress != index) sliderRef?.get()?.progress = index
             select(index, highlight = true)
             return true
         }
 
         hide()
-        val bar = runCatching { buildBar(decor.context) }.getOrElse {
-            GvLog.e(TAG, "buildBar failed", it)
-            toast(decor.context, "定位条构建失败: ${it.javaClass.simpleName}")
+        val panel = runCatching { buildPanel(decor.context) }.getOrElse {
+            GvLog.e(TAG, "buildPanel failed", it)
             return false
         }
-        // 与 RedFrameOverlay 相同的挂载方式（已验证在该环境可用）
         val lp = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            d(dp(decor.context, 64f)),
+            d(dp(decor.context, 420f)),
+            if (atLeft) Gravity.CENTER_VERTICAL or Gravity.START
+            else Gravity.CENTER_VERTICAL or Gravity.END,
         )
-        lp.bottomMargin = d(dp(decor.context, 96f))
-        val added = runCatching {
-            decor.addView(bar, lp)
-        }.onFailure { GvLog.e(TAG, "addView failed", it) }.isSuccess
-        if (!added) {
-            toast(decor.context, "定位条挂载失败")
-            return false
-        }
-        barRef = WeakReference(bar)
+        val ok = runCatching { decor.addView(panel, lp) }
+            .onFailure { GvLog.e(TAG, "addView failed", it) }
+            .isSuccess
+        if (!ok) return false
+        panelRef = WeakReference(panel)
         decorRef = WeakReference(decor)
         select(index, highlight = true)
         GvLog.d(TAG, "shown nodes=${nodes.size} index=$index anchor=${anchor.javaClass.simpleName}")
-        // 挂载后自检：真没上去就退回原行为，避免「点了没反应」
-        bar.post {
-            if (bar.getParent() == null) {
-                GvLog.e(TAG, "post-check: bar not attached")
-            } else {
-                GvLog.d(TAG, "post-check: attached ${bar.width}x${bar.height}")
-            }
-        }
+        panel.post { GvLog.d(TAG, "attached=${panel.getParent() != null} ${panel.width}x${panel.height}") }
         return true
     }
 
-    /** 重新收集节点（布局变化 / Activity 恢复后调用），尽量保持当前选中项 */
+    /** 布局变化后重建节点列表，尽量保持当前选中项 */
     fun refreshNodes() {
         runCatching {
             val decor = decorRef?.get() ?: return
@@ -150,18 +150,20 @@ object ViewPickBar {
             val found = list.indexOfFirst { it.get() === current }
             nodes = list
             index = if (found >= 0) found else index.coerceIn(0, list.size - 1)
+            sliderRef?.get()?.max = (nodes.size - 1).coerceAtLeast(0)
             select(index, highlight = false)
         }.onFailure { GvLog.e(TAG, "refreshNodes failed", it) }
     }
 
     fun hide() {
         runCatching {
-            barRef?.get()?.let { bar -> (bar.getParent() as? ViewGroup)?.removeView(bar) }
-            barRef = null
+            panelRef?.get()?.let { p -> (p.getParent() as? ViewGroup)?.removeView(p) }
+            panelRef = null
             decorRef = null
-            dotRef = null
+            sliderRef = null
             nodes = ArrayList()
             index = 0
+            undoStack.clear()
         }.onFailure { GvLog.e(TAG, "hide failed", it) }
     }
 
@@ -172,107 +174,120 @@ object ViewPickBar {
         }.onFailure { GvLog.e(TAG, "hideIfActivity failed", it) }
     }
 
-    // ---------------- UI ----------------
+    // ---------------- UI（照抄 layout_node_selector.xml） ----------------
 
-    private fun buildBar(context: Context): LinearLayout {
-        val bar = LinearLayout(context).apply {
+    private fun buildPanel(context: Context): LinearLayout {
+        val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             tag = IGNORE_HOOK
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = roundRect(dp(context, 20f), BG_COLOR)
-            elevation = dp(context, 16f)
-            setPadding(d(dp(context, 12f)), d(dp(context, 10f)), d(dp(context, 12f)), d(dp(context, 12f)))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(context, 8f)
+                setColor(BG_WHITE)
+            }
+            elevation = dp(context, 9f)
+            clipToPadding = false
+            clipChildren = false
             isClickable = false
         }
 
-        // ---- 上层：左绿点 + 右关闭 ----
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        // ① 竖直 SeekBar：外层 160dp 高，控件 160x64 旋转 -90
+        val sliderFrame = FrameLayout(context).apply { tag = IGNORE_HOOK }
+        val slider = SeekBar(context).apply {
             tag = IGNORE_HOOK
+            rotation = -90f
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            isClickable = true
+            max = (nodes.size - 1).coerceAtLeast(0)
+            progress = index
+            progressTintList = ColorStateList.valueOf(ACCENT)
+            thumbTintList = ColorStateList.valueOf(ACCENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                    if (fromUser) select(progress, highlight = true)
+                }
+
+                override fun onStartTrackingTouch(sb: SeekBar) {
+                    panelRef?.get()?.alpha = 0.35f
+                }
+
+                override fun onStopTrackingTouch(sb: SeekBar) {
+                    panelRef?.get()?.alpha = 1f
+                }
+            })
         }
-        val dot = View(context).apply {
+        sliderFrame.addView(slider, FrameLayout.LayoutParams(
+            d(dp(context, 160f)), d(dp(context, 64f)), Gravity.CENTER))
+        val sfLp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, d(dp(context, 160f)))
+        sfLp.topMargin = d(dp(context, 10f))
+        sfLp.bottomMargin = d(dp(context, 10f))
+        panel.addView(sliderFrame, sfLp)
+        sliderRef = WeakReference(slider)
+
+        // ② 屏蔽区：49dp 浅灰，上直角下圆角，内含 48x53 的 ic_block
+        val blockFrame = FrameLayout(context).apply {
             tag = IGNORE_HOOK
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(DOT_OK)
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, dp(context, 8f), dp(context, 8f), dp(context, 8f), dp(context, 8f))
+                setColor(ZONE_GRAY)
             }
         }
-        dotRef = WeakReference(dot)
-        header.addView(dot, LinearLayout.LayoutParams(d(dp(context, 9f)), d(dp(context, 9f))).apply {
-            marginStart = d(dp(context, 4f))
-            marginEnd = d(dp(context, 4f))
-        })
-        header.addView(View(context).apply { tag = IGNORE_HOOK },
-            LinearLayout.LayoutParams(0, 1, 1f))
-        header.addView(circleButton(context, "×", 30, secondary = true) { hide() })
-        bar.addView(header, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val blockBtn = iconButton(context, R.drawable.pickbar_block, "⊘") { blockCurrent() }
+        blockFrame.addView(blockBtn, FrameLayout.LayoutParams(
+            d(dp(context, 48f)), d(dp(context, 53f)), Gravity.CENTER))
+        panel.addView(blockFrame, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, d(dp(context, 49f))))
 
-        // ---- 下层：↑ ↓ 父 子 编辑 ----
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            tag = IGNORE_HOOK
+        // ③ 撤销 / 换边 / 上 / 下
+        val revoke = iconButton(context, R.drawable.pickbar_revoke, "↩") { revokeLast() }
+        panel.addView(revoke, LinearLayout.LayoutParams(
+            d(dp(context, 48f)), d(dp(context, 48f))).apply { gravity = Gravity.CENTER_HORIZONTAL })
+
+        val exchange = iconButton(context, R.drawable.pickbar_exchange, "⇄") { flipSide() }
+        panel.addView(exchange, LinearLayout.LayoutParams(
+            d(dp(context, 48f)), d(dp(context, 48f))).apply { gravity = Gravity.CENTER_HORIZONTAL })
+
+        val up = iconButton(context, R.drawable.pickbar_up, "↑") { step(-1) }
+        panel.addView(up, LinearLayout.LayoutParams(
+            d(dp(context, 48f)), d(dp(context, 48f))).apply { gravity = Gravity.CENTER_HORIZONTAL })
+
+        val down = iconButton(context, R.drawable.pickbar_down, "↓") { step(1) }
+        panel.addView(down, LinearLayout.LayoutParams(
+            d(dp(context, 48f)), d(dp(context, 48f))).apply { gravity = Gravity.CENTER_HORIZONTAL })
+
+        return panel
+    }
+
+    private fun iconButton(context: Context, resId: Int, fallback: String, onClick: () -> Unit): View {
+        val drawable = runCatching { moduleRes.getDrawable(resId, null) }.getOrNull()
+        val ripple = RippleDrawable(ColorStateList.valueOf(0x33000000), null, null)
+        if (drawable != null) {
+            return ImageButton(context).apply {
+                tag = IGNORE_HOOK
+                setImageDrawable(drawable)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                setPadding(d(dp(context, 12f)), d(dp(context, 12f)), d(dp(context, 12f)), d(dp(context, 12f)))
+                background = ripple
+                contentDescription = fallback
+                isClickable = true
+                setOnClickListener { onClick() }
+            }
         }
-        fun addCircle(label: String, onClick: () -> Unit) {
-            val btn = circleButton(context, label, 44, secondary = false, onClick = onClick)
-            val lp = LinearLayout.LayoutParams(d(dp(context, 44f)), d(dp(context, 44f)))
-            lp.marginEnd = d(dp(context, 8f))
-            row.addView(btn, lp)
-        }
-        addCircle("↑") { step(-1) }
-        addCircle("↓") { step(1) }
-        addCircle("父") { jumpParent() }
-        addCircle("子") { jumpChild() }
-        // 编辑：圆角矩形，亮一点
-        val edit = TextView(context).apply {
+        // 资源没打进包时退化成符号按钮，保证仍可点
+        GvLog.w(TAG, "drawable $resId missing, fallback=$fallback")
+        return android.widget.TextView(context).apply {
             tag = IGNORE_HOOK
-            text = "编辑"
-            setTextColor(TEXT_COLOR)
-            textSize = 14f
+            text = fallback
+            textSize = 20f
             gravity = Gravity.CENTER
-            background = roundRect(dp(context, 20f), BTN_ACCENT)
-            setPadding(d(dp(context, 16f)), 0, d(dp(context, 16f)), 0)
+            setTextColor(0xFF333333.toInt())
+            background = ripple
             isClickable = true
-            setOnClickListener { editCurrent() }
+            setOnClickListener { onClick() }
         }
-        row.addView(edit, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, d(dp(context, 44f))))
-        val rowLp = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        rowLp.topMargin = d(dp(context, 10f))
-        bar.addView(row, rowLp)
-
-        return bar
     }
-
-    private fun circleButton(
-        context: Context,
-        label: String,
-        sizeDp: Int,
-        secondary: Boolean,
-        onClick: () -> Unit,
-    ): TextView = TextView(context).apply {
-        tag = IGNORE_HOOK
-        text = label
-        setTextColor(TEXT_COLOR)
-        textSize = 16f
-        gravity = Gravity.CENTER
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(BTN_COLOR)
-        }
-        isClickable = true
-        if (secondary) alpha = 0.85f
-        setOnClickListener { onClick() }
-    }
-
-    private fun roundRect(radiusPx: Float, color: Int): GradientDrawable =
-        GradientDrawable().apply {
-            cornerRadius = radiusPx
-            setColor(color)
-        }
 
     // ---------------- 逻辑 ----------------
 
@@ -284,9 +299,7 @@ object ViewPickBar {
             refreshNodes()
             return
         }
-        (dotRef?.get()?.background as? GradientDrawable)?.setColor(
-            if (target.visibility == View.VISIBLE) DOT_OK else DOT_WARN,
-        )
+        sliderRef?.get()?.let { if (it.progress != index) it.progress = index }
         if (highlight && EditMode.isEnabled()) {
             runCatching { SelectedViewHighlight.show(target) }
             runCatching { RedFrameOverlay.refresh() }
@@ -298,43 +311,42 @@ object ViewPickBar {
         select(index + delta, highlight = true)
     }
 
-    private fun jumpParent() {
-        val current = currentTarget() ?: return
-        var parent = current.getParent() as? View
-        var guard = 0
-        while (parent != null && guard++ < MAX_DEPTH &&
-            (parent.tag == IGNORE_HOOK || parent.width <= 0 || parent.height <= 0)
-        ) {
-            parent = parent.getParent() as? View
-        }
-        val target = parent ?: return
-        val found = nodes.indexOfFirst { it.get() === target }
-        if (found >= 0) {
-            select(found, highlight = true)
-        } else {
+    /** ⊘ 屏蔽：当前控件直接 GONE，压入撤销栈，并从节点序列里摘掉 */
+    private fun blockCurrent() {
+        val view = currentTarget() ?: return
+        undoStack.add(WeakReference(view) to view.visibility)
+        runCatching {
+            SelectedViewHighlight.clear()
+            view.visibility = View.GONE
+        }.onFailure { GvLog.e(TAG, "block failed", it) }
+        nodes.removeAt(index)
+        index = index.coerceIn(0, (nodes.size - 1).coerceAtLeast(0))
+        sliderRef?.get()?.max = (nodes.size - 1).coerceAtLeast(0)
+        GvLog.d(TAG, "blocked ${view.javaClass.simpleName} remain=${nodes.size}")
+        if (nodes.isNotEmpty()) select(index, highlight = true) else hide()
+    }
+
+    /** ↩ 撤销上一次屏蔽 */
+    private fun revokeLast() {
+        while (undoStack.isNotEmpty()) {
+            val (ref, vis) = undoStack.removeAt(undoStack.size - 1)
+            val view = ref.get() ?: continue
+            runCatching { view.visibility = vis }
             refreshNodes()
-            val again = nodes.indexOfFirst { it.get() === target }
-            if (again >= 0) select(again, highlight = true)
+            GvLog.d(TAG, "revoke ${view.javaClass.simpleName} -> vis=$vis")
+            return
         }
     }
 
-    private fun jumpChild() {
-        val current = currentTarget() ?: return
-        if (current !is ViewGroup) return
-        for (i in 0 until current.childCount) {
-            val child = current.getChildAt(i) ?: continue
-            if (child.tag == IGNORE_HOOK) continue
-            if (child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) continue
-            val found = nodes.indexOfFirst { it.get() === child }
-            if (found >= 0) {
-                select(found, highlight = true)
-            } else {
-                refreshNodes()
-                val again = nodes.indexOfFirst { it.get() === child }
-                if (again >= 0) select(again, highlight = true)
-            }
-            return
-        }
+    /** ⇄ 面板左右换边（避开被遮挡区域，上帝模式同款语义） */
+    private fun flipSide() {
+        atLeft = !atLeft
+        val panel = panelRef?.get() ?: return
+        val lp = panel.layoutParams as? FrameLayout.LayoutParams ?: return
+        lp.gravity = if (atLeft) Gravity.CENTER_VERTICAL or Gravity.START
+        else Gravity.CENTER_VERTICAL or Gravity.END
+        panel.layoutParams = lp
+        GvLog.d(TAG, "flip side atLeft=$atLeft")
     }
 
     private fun editCurrent() {
@@ -343,10 +355,7 @@ object ViewPickBar {
         runCatching { ViewDispatcher.dispatch(target) }
     }
 
-    /**
-     * 先序遍历收集可编辑节点（父在前、子随后、兄弟按顺序）。
-     * 跳过不可见 / 零尺寸 / 模块自有 UI（[IGNORE_HOOK]）子树。
-     */
+    /** 先序遍历收集可编辑节点（与 GodMode ViewHelper.buildViewNodes 顺序一致） */
     private fun collectNodes(decor: ViewGroup): MutableList<WeakReference<View>> {
         val out = ArrayList<WeakReference<View>>(256)
         walk(decor, 0, out)
@@ -368,14 +377,7 @@ object ViewPickBar {
         }
     }
 
-    // ---------------- 工具 ----------------
-
-    private fun dp(context: Context, value: Float): Float =
-        value * context.resources.displayMetrics.density
+    private fun dp(context: Context, v: Float): Float = v * context.resources.displayMetrics.density
 
     private fun d(px: Float): Int = px.toInt()
-
-    private fun toast(context: Context, msg: String) {
-        runCatching { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
-    }
 }
