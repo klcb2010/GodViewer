@@ -62,8 +62,8 @@ class ApplicationHooker : IHooker {
                         runCatching { TargetCrashProbe.install(app) }
                             .onFailure { GvLog.e(TAG, "TargetCrashProbe.install failed", it) }
 
-                        runCatching { com.godviewer.app.target.edit.DiagFlag.apply() }
-                            .onFailure { GvLog.w(TAG, "DiagFlag.apply failed", it) }
+                        runCatching { com.godviewer.app.target.edit.DiagFlag.attach(app) }
+                            .onFailure { GvLog.w(TAG, "DiagFlag.attach failed", it) }
                         runCatching { ViewRuleManager.init(app) }
                             .onFailure { GvLog.e(TAG, "ViewRuleManager.init failed", it) }
                         runCatching { DialogRuleStore.init(app) }

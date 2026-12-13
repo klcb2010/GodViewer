@@ -33,6 +33,9 @@ object HostPrefsNames {
     const val KEY_RULES_SYNC_TIP_DISMISSED = "rules_sync_tip_dismissed"
     const val KEY_UPDATE_SKIP_TAG = "update_skip_tag"
 
+    /** 诊断日志总开关（宿主设置页「更多」里的开关，通过广播下发到各目标进程） */
+    const val KEY_DIAG_LOG = "diag_log_enabled"
+
     /**
      * 首页「强制弹窗拦截」开关（默认关闭）：打开后目标端才检测弹窗、
      * 询问通知与规则自动重放；关闭则功能整体静默。

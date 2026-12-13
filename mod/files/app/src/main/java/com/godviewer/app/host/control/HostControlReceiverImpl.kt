@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import com.godviewer.app.BuildConfig
 import com.godviewer.app.R
 import com.godviewer.app.host.control.HostControlNotifier
 import com.godviewer.app.host.diag.HostCrashStore
@@ -118,11 +119,36 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 // 目标进程冷启动时总开关默认「开启」，这里补发宿主当前状态
                 // （目标进程读不到宿主 prefs，只能靠这条广播补齐）
                 HostControlBridge.dispatchModuleState(app, pkg, HostPrefs.isModuleEnabled(app))
+                // 诊断日志开关同样由宿主掌管，目标进程冷启动后补发一次
+                HostControlBridge.dispatchDiagState(app, pkg, HostPrefs.isDiagLogEnabled(app))
                 GvLog.d(TAG, "foreground pkg=$pkg edit=$editEnabled")
             }
 
             HostControlNotifier.ACTION_ENABLE -> {
-                val target = HostControlBridge.currentTarget(app)
+                var target = HostControlBridge.currentTarget(app)
+                // 先按「使用情况访问」核对真实前台：ROM 的前台上报会被后台冻结拖延，
+                // 通知栏可能还停在上一个应用。点一下就把目标纠正到真正的前台应用，
+                // 同时刷新通知，避免「点了没反应、要等通知自己变过来」。
+                val actual = ForegroundProbe.currentPackage(app)
+                if (actual != null && actual != target?.packageName) {
+                    if (actual == BuildConfig.PACKAGE_NAME) {
+                        // 用户在本体界面点的通知按钮：不切换目标
+                        HostControlNotifier.refresh(app)
+                        return
+                    }
+                    runCatching {
+                        HostControlBridge.saveTargetState(
+                            app,
+                            actual,
+                            ForegroundProbe.labelOf(app, actual),
+                            editEnabled = false,
+                            markReported = false,
+                        )
+                        HostControlNotifier.refresh(app)
+                    }
+                    target = HostControlBridge.currentTarget(app)
+                    GvLog.i(TAG, "foreground probe corrected target -> $actual")
+                }
                 if (target == null) {
                     Toast.makeText(app, R.string.host_control_no_target, Toast.LENGTH_SHORT).show()
                     HostControlNotifier.refresh(app)

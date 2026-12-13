@@ -1,36 +1,54 @@
 package com.godviewer.app.target.edit
 
+import android.content.Context
 import com.godviewer.app.shared.GvLog
 
 /**
- * 目标进程内的「诊断日志」开关（默认关闭）。
+ * 目标进程内的「诊断日志」开关。
  *
- * 开启方式：**600ms 内连按两次音量上键** → 开启 30 分钟（Toast 提示），
- * 到期自动关闭；再次双击可提前关闭。
- *
- * 只影响 [GvLog.diag] 的输出（[GV-EDIT-DIAG] 那批高频日志），
- * 不影响普通运行日志。
+ * 由宿主「设置 → 更多 → 诊断日志」开关通过广播下发（[com.godviewer.app.shared.control.HostControlBridge.ACTION_DIAG_STATE]），
+ * 状态持久化在目标应用自己的私有 SharedPreferences 里，进程重启后仍生效。
+ * 只影响 [GvLog.diag] 的输出（[GV-EDIT-DIAG] 那批高频日志），普通日志不受影响。
  */
 object DiagFlag {
 
     private const val TAG = "DiagFlag"
-    private const val WINDOW_MS = 30 * 60 * 1000L
+    private const val PREFS = "godviewer_target"
+    private const val KEY = "diag_log_enabled"
 
     @Volatile
-    private var until = 0L
+    private var app: Context? = null
 
-    fun isEnabled(): Boolean = System.currentTimeMillis() < until
+    @Volatile
+    private var mem = false
 
-    fun toggle(): Boolean {
-        val on = !isEnabled()
-        until = if (on) System.currentTimeMillis() + WINDOW_MS else 0L
-        GvLog.diagEnabled = on
-        GvLog.i(TAG, "diag " + (if (on) "enabled 30min" else "disabled"))
-        return on
+    /** 进程启动时调用：读取上次保存的开关状态 */
+    fun attach(context: Context) {
+        app = context.applicationContext
+        mem = runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY, false)
+        }.getOrDefault(false)
+        GvLog.diagEnabled = mem
+        GvLog.d(TAG, "attach diag=$mem")
     }
 
-    /** 进程启动时把全局出口对齐到本开关状态（默认关） */
-    fun apply() {
-        GvLog.diagEnabled = isEnabled()
+    fun isEnabled(): Boolean = mem
+
+    fun set(enabled: Boolean) {
+        mem = enabled
+        GvLog.diagEnabled = enabled
+        runCatching {
+            app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                ?.edit()?.putBoolean(KEY, enabled)?.apply()
+        }
+        GvLog.i(TAG, "diag $enabled")
+    }
+
+    fun toggle(): Boolean {
+        val on = !mem
+        set(on)
+        return on
     }
 }

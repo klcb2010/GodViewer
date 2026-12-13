@@ -42,6 +42,13 @@ object HostControlBridge {
         "${BuildConfig.PACKAGE_NAME}.ACTION_MODULE_STATE"
     const val ACTION_UNDO =
         "${BuildConfig.PACKAGE_NAME}.ACTION_UNDO"
+
+    /**
+     * 宿主→目标：「诊断日志」开关状态同步（[EXTRA_ENABLED]）。
+     * 目标进程读不到宿主 prefs，宿主要在目标上前台时补发一次。
+     */
+    const val ACTION_DIAG_STATE =
+        "${BuildConfig.PACKAGE_NAME}.ACTION_DIAG_STATE"
     const val ACTION_MANAGE_RULES =
         "${BuildConfig.PACKAGE_NAME}.ACTION_MANAGE_RULES"
 
@@ -442,6 +449,13 @@ object HostControlBridge {
             true
         }.onFailure { GvLog.w(TAG, "dispatch toggle failed pkg=$pkg", it) }.getOrDefault(false)
     }
+
+    /** 宿主→目标：同步「诊断日志」开关状态。 */
+    fun dispatchDiagState(
+        context: Context,
+        targetPackage: String,
+        enabled: Boolean,
+    ): Boolean = dispatchEnabledState(context, targetPackage, ACTION_DIAG_STATE, enabled)
 
     /** 宿主→目标：同步「模块总开关」状态。 */
     fun dispatchModuleState(

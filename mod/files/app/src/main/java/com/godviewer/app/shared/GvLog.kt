@@ -35,7 +35,7 @@ object GvLog {
      * 默认关闭，双击音量上可临时开启 30 分钟。
      */
     @Volatile
-    var diagEnabled: Boolean = true
+    var diagEnabled: Boolean = false
 
     /** 诊断日志（高频、仅排查期需要），统一走这个出口 */
     fun diag(tag: String, msg: String) {

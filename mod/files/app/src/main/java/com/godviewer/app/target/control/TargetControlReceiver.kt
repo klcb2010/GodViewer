@@ -84,6 +84,11 @@ object TargetControlReceiver {
                         // setEnabled 内部会 refreshActivity / unwrap 或 wrap（幂等）
                         EditMode.setEnabled(target)
                     }
+                    HostControlBridge.ACTION_DIAG_STATE -> {
+                        val enabled = intent.getBooleanExtra(HostControlBridge.EXTRA_ENABLED, false)
+                        com.godviewer.app.target.edit.DiagFlag.set(enabled)
+                        GvLog.i(TAG, "diag state received enabled=$enabled")
+                    }
                     HostControlBridge.ACTION_MODULE_STATE -> {
                         val enabled = intent.getBooleanExtra(HostControlBridge.EXTRA_ENABLED, true)
                         GvLog.i(TAG, "module state received enabled=$enabled")

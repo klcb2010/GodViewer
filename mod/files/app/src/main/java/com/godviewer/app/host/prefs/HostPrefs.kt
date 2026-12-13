@@ -50,6 +50,14 @@ object HostPrefs {
         edit.apply()
     }
 
+    /** 诊断日志开关（默认关闭）；下发到目标进程后控制 [com.godviewer.app.shared.GvLog.diag] 的输出 */
+    fun isDiagLogEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(HostPrefsNames.KEY_DIAG_LOG, false)
+
+    fun setDiagLogEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(HostPrefsNames.KEY_DIAG_LOG, enabled).apply()
+    }
+
     fun isRulesSyncTipDismissed(context: Context): Boolean =
         prefs(context).getBoolean(HostPrefsNames.KEY_RULES_SYNC_TIP_DISMISSED, false)
 
