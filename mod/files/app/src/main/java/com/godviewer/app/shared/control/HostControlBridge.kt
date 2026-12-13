@@ -227,21 +227,29 @@ object HostControlBridge {
 
     // ---------- Host process ----------
 
+    /**
+     * 保存目标状态。
+     * @param markReported true = 这是目标进程上报的真实状态，同时刷新 [KEY_UPDATED_AT]；
+     *   false = 宿主侧乐观更新（只改展示值，不算「目标回报过」），用于点击后的回执校验。
+     */
     fun saveTargetState(
         context: Context,
         packageName: String,
         label: String,
         editEnabled: Boolean,
+        markReported: Boolean = true,
     ) {
         val safePkg = packageName.trim()
         if (safePkg.isEmpty() || safePkg == BuildConfig.PACKAGE_NAME) return
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.edit()
+        val editor = prefs.edit()
             .putString(KEY_PACKAGE, safePkg)
             .putString(KEY_LABEL, label.ifBlank { safePkg })
             .putBoolean(KEY_EDIT_ENABLED, editEnabled)
-            .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
-            .apply()
+        if (markReported) {
+            editor.putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+        }
+        editor.apply()
     }
 
     fun currentTarget(context: Context): TargetState? {
@@ -346,6 +354,26 @@ object HostControlBridge {
         targetPackage: String,
         enabled: Boolean,
     ): Boolean = dispatchEnabledState(context, targetPackage, ACTION_ENABLE_EDIT, enabled)
+
+    /**
+     * 宿主→目标：不带 explicit 值地请求翻转（目标按自己真实状态取反）。
+     * 用于「下发后目标没有回报」的兜底重发，避免宿主缓存过期导致点一次没反应。
+     */
+    fun dispatchEditModeToggle(context: Context, targetPackage: String): Boolean {
+        val pkg = targetPackage.trim()
+        if (pkg.isEmpty() || pkg == BuildConfig.PACKAGE_NAME) return false
+        return runCatching {
+            context.applicationContext.sendBroadcast(
+                Intent(ACTION_ENABLE_EDIT).apply {
+                    setPackage(pkg)
+                    putExtra(EXTRA_TOKEN, CONTROL_TOKEN)
+                    putExtra(EXTRA_PACKAGE, pkg)
+                },
+            )
+            GvLog.d(TAG, "dispatch toggle (no explicit value) -> $pkg")
+            true
+        }.onFailure { GvLog.w(TAG, "dispatch toggle failed pkg=$pkg", it) }.getOrDefault(false)
+    }
 
     /** 宿主→目标：同步「模块总开关」状态。 */
     fun dispatchModuleState(

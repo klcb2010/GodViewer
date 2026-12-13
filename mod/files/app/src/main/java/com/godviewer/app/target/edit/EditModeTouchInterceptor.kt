@@ -194,12 +194,14 @@ object EditModeTouchInterceptor {
                     rawX = event.getRawX(idx),
                     rawY = event.getRawY(idx),
                 ) ?: run {
+                    // 编辑模式下的一次有效点击：即使没命中可编辑控件，也不把点击透给目标 app
+                    // （否则「编辑状态下还能点出弹窗/跳页面」）
                     GvLog.d(
                         TAG,
-                        "edit tap miss: no target at " +
+                        "edit tap miss -> consumed at " +
                             "${event.getRawX(idx)},${event.getRawY(idx)}",
                     )
-                    return false
+                    return true
                 }
 
                 // Flutter 表面：原生树对 Flutter 只有一整块 Surface（命中 FlutterView 本身），

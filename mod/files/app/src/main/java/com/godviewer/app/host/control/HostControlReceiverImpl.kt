@@ -127,6 +127,7 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 // 翻转语义：宿主缓存的 editEnabled 可能过期（目标进程被杀后未回报），
                 // 按缓存取反下发；目标端 setEnabled 幂等，完成后会回报真实状态
                 val desired = !target.editEnabled
+                val lastReportAt = target.updatedAt
                 val ok = HostControlBridge.dispatchEditModeState(app, target.packageName, desired)
                 if (ok) {
                     // 乐观更新本地缓存，让通知文案/按钮立刻反映点击结果（目标上报后再校正）
@@ -135,7 +136,11 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                         target.packageName,
                         target.label,
                         desired,
+                        markReported = false,
                     )
+                    // 兜底：1.5s 内目标没有回报真实状态（说明这一下没送到/没生效），
+                    // 再按「目标自己的真实状态翻转」重发一次，避免点一次没反应
+                    verifyToggleLater(app, target.packageName, lastReportAt)
                 } else {
                     Toast.makeText(app, R.string.host_control_no_target, Toast.LENGTH_SHORT).show()
                 }
@@ -267,4 +272,22 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
         /** 区分宿主/目标/通知三个进程侧的 Control 日志（原同名 tag 在 logcat 撞车） */
         private const val TAG = "Control.Host"
     }
+
+    /**
+     * 点击后的回执校验：若 [lastReportAt] 之后目标始终没有上报过状态，说明这次下发
+     * 没有被目标接收（进程被杀 / 广播丢失 / 状态机拒绝），补发一次「翻转」请求。
+     */
+    private fun verifyToggleLater(app: Context, pkg: String, lastReportAt: Long) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            runCatching {
+                val cur = HostControlBridge.currentTarget(app)
+                if (cur == null || cur.packageName != pkg) return@postDelayed
+                if (cur.updatedAt <= lastReportAt) {
+                    GvLog.w(TAG, "toggle verify: no report from $pkg, resend toggle")
+                    HostControlBridge.dispatchEditModeToggle(app, pkg)
+                }
+            }
+        }, 1500L)
+    }
+
 }
