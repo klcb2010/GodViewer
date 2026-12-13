@@ -9,24 +9,32 @@ import com.godviewer.app.shared.GvLog
 import com.godviewer.app.shared.control.HostControlBridge
 
 /**
- * 主动跟踪前台应用：本体通知显示期间每 [INTERVAL_MS] 问一次系统"谁在前台"，
- * 变了就把通知目标切过去。
+ * 主动跟踪前台应用：本体通知显示期间定时问一次系统"谁在前台"，变了就把通知目标切过去。
  *
- * 这样即使目标进程的上报被 ROM 冻结、迟迟送不到宿主，通知栏里的应用名也能
- * 在几秒内跟上，不用等用户去点它。
+ * 与目标端上报的关系（重要）：
+ * - **上报优先**。目标进程在 Activity onResume 时会上报，只要 15 秒内收到过上报，
+ *   就完全不听探针的 —— 探针只看得到 UsageStats 事件，分不清"后台被拉起的瞬时前台"，
+ *   跟着它走会出现"淘宝在前台却显示别家/桌面"并让通知反复刷新。
+ * - 探针只在"目标端一声不吭"时兜底，并且要**连续两次观测到同一个新包名**才采纳，
+ *   过滤掉后台应用瞬间抢前台的情况。
  */
 object ForegroundTracker {
 
     private const val TAG = "ForegroundTracker"
-    private const val INTERVAL_MS = 2500L
+    private const val INTERVAL_MS = 1500L
 
-    /** 连续多少次查不到就自动停（没授权时别白耗电） */
-    private const val MAX_MISS = 12
+    /** 目标端上报的"新鲜期"：这段时间内探针不参与 */
+    private const val REPORT_TRUST_MS = 15_000L
+
+    /** 连续多少次查不到就自动停（没授权 / 系统不给数据时别白耗电） */
+    private const val MAX_MISS = 20
 
     private val handler = Handler(Looper.getMainLooper())
     private var app: Context? = null
     private var running = false
     private var miss = 0
+    private var pendingPkg: String? = null
+    private var pendingCount = 0
 
     private val tick = object : Runnable {
         override fun run() {
@@ -42,6 +50,8 @@ object ForegroundTracker {
         if (running) return
         running = true
         miss = 0
+        pendingPkg = null
+        pendingCount = 0
         handler.postDelayed(tick, INTERVAL_MS)
         GvLog.d(TAG, "tracker started")
     }
@@ -50,6 +60,8 @@ object ForegroundTracker {
         if (!running) return
         running = false
         handler.removeCallbacks(tick)
+        pendingPkg = null
+        pendingCount = 0
         GvLog.d(TAG, "tracker stopped")
     }
 
@@ -68,10 +80,30 @@ object ForegroundTracker {
             return
         }
         miss = 0
+
         val current = HostControlBridge.currentTarget(ctx)
-        if (current?.packageName == actual) return
-        // 前台换了：切目标并立即刷新通知（编辑态未知，先按未开启展示，
-        // 目标进程稍后上报 resume 会把它校正过来）
+        if (current?.packageName == actual) {
+            pendingPkg = null
+            pendingCount = 0
+            return
+        }
+        // 目标端刚上报过：以后上报为准，探针不抢（否则会把刚上报的真实前台顶掉）
+        if (current != null && System.currentTimeMillis() - current.updatedAt < REPORT_TRUST_MS) {
+            pendingPkg = null
+            pendingCount = 0
+            return
+        }
+        // 连续两次同一个结果才采纳
+        if (pendingPkg == actual) {
+            pendingCount++
+        } else {
+            pendingPkg = actual
+            pendingCount = 1
+        }
+        if (pendingCount < 2) return
+        pendingPkg = null
+        pendingCount = 0
+
         HostControlBridge.saveTargetState(
             ctx,
             actual,

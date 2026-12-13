@@ -129,7 +129,11 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 // 先按「使用情况访问」核对真实前台：ROM 的前台上报会被后台冻结拖延，
                 // 通知栏可能还停在上一个应用。点一下就把目标纠正到真正的前台应用，
                 // 同时刷新通知，避免「点了没反应、要等通知自己变过来」。
-                val actual = ForegroundProbe.currentPackage(app)
+                // 目标端 8 秒内刚上报过：以它为准，探针（只看 UsageStats 事件，
+                // 分不清后台被拉起的瞬时 Activity）不覆盖真实上报。
+                val freshReport = target != null &&
+                    System.currentTimeMillis() - target.updatedAt < 8_000L
+                val actual = if (freshReport) null else ForegroundProbe.currentPackage(app)
                 if (actual != null && actual != target?.packageName) {
                     if (actual == BuildConfig.PACKAGE_NAME) {
                         // 用户在本体界面点的通知按钮：不切换目标
