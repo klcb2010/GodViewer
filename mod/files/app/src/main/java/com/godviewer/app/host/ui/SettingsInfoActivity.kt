@@ -39,7 +39,7 @@ class SettingsInfoActivity : HostActivity() {
         }
 
         binding.usageAccessRow.setOnClickListener {
-            if (ForegroundProbe.hasUsageAccess(this)) {
+            if (ForegroundProbe.canProbe(this)) {
                 Toast.makeText(this, R.string.settings_usage_access_granted, Toast.LENGTH_SHORT).show()
             } else {
                 val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
@@ -91,7 +91,7 @@ class SettingsInfoActivity : HostActivity() {
 
     private fun refreshUsageAccessRow() {
         binding.usageAccessStatus.setText(
-            if (ForegroundProbe.hasUsageAccess(this)) {
+            if (ForegroundProbe.canProbe(this)) {
                 R.string.settings_usage_access_granted
             } else {
                 R.string.settings_usage_access_subtitle

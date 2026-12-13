@@ -148,6 +148,7 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                     }
                     target = HostControlBridge.currentTarget(app)
                     GvLog.i(TAG, "foreground probe corrected target -> $actual")
+                    ForegroundTracker.start(app)
                 }
                 if (target == null) {
                     Toast.makeText(app, R.string.host_control_no_target, Toast.LENGTH_SHORT).show()

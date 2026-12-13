@@ -119,6 +119,8 @@ object HostControlNotifier {
             // （PopupDetectNotifier 带包名定向关闭），不再依赖「最近目标」
 
             NotificationManagerCompat.from(app).notify(NOTIFICATION_ID, builder.build())
+            // 通知显示期间主动跟踪前台应用，避免 ROM 冻结导致通知栏目标名迟迟不更新
+            ForegroundTracker.start(app)
             GvLog.d(TAG, "host control notification posted target=${target?.packageName}")
         }.onFailure {
             GvLog.w(TAG, "host control notify failed", it)
@@ -129,6 +131,7 @@ object HostControlNotifier {
         runCatching {
             NotificationManagerCompat.from(context.applicationContext).cancel(NOTIFICATION_ID)
         }
+        ForegroundTracker.stop()
     }
 
     private fun actionPending(context: Context, action: String, requestCode: Int): PendingIntent {
