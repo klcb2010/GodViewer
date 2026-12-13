@@ -21,6 +21,7 @@ import com.godviewer.app.target.hook.hookers.PopupWindowClickHook
 import com.godviewer.app.target.util.findMethodBestMatch
 import com.godviewer.app.target.util.getInjectedField
 import com.godviewer.app.target.util.setGlobalHookClick
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.abs
 
