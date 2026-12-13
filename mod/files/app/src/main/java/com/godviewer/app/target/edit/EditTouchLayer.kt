@@ -88,7 +88,7 @@ object EditTouchLayer {
                 ),
             )
             layerRef = WeakReference(layer)
-            GvLog.i(
+            GvLog.diag(
                 TAG,
                 "[GV-EDIT-DIAG] layer.attach decor=" + decor.javaClass?.name +
                     " size=" + decor.width + "x" + decor.height,
@@ -100,7 +100,9 @@ object EditTouchLayer {
         runCatching {
             layerRef?.get()?.let { layer ->
                 (layer.getParent() as? ViewGroup)?.removeView(layer)
-                GvLog.i(TAG, "[GV-EDIT-DIAG] layer.detach")
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] layer.detach")
             }
             layerRef = null
         }.onFailure { GvLog.e(TAG, "detach failed", it) }

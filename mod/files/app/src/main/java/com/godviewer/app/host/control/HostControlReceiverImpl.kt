@@ -102,7 +102,9 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 val editEnabled = intent.getBooleanExtra(HostControlBridge.EXTRA_EDIT_ENABLED, false)
                 runCatching {
                     val prev = HostControlBridge.currentTarget(app)
-                    GvLog.i(TAG, "[GV-EDIT-DIAG] host.recv.foreground pkg=" + pkg +
+                    GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] host.recv.foreground pkg=" + pkg +
                         " edit=" + editEnabled + " prevPkg=" + prev?.packageName +
                         " changed=" + (prev?.packageName != pkg) +
                         " debug=" + intent.getStringExtra(HostControlBridge.EXTRA_DEBUG))
@@ -135,7 +137,9 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 // 按缓存取反下发；目标端 setEnabled 幂等，完成后会回报真实状态
                 val desired = !target.editEnabled
                 val lastReportAt = target.updatedAt
-                GvLog.i(TAG, "[GV-EDIT-DIAG] host.send pkg=" + target.packageName +
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] host.send pkg=" + target.packageName +
                     " action=ENABLE_EDIT desired=" + desired +
                     " cached=" + target.editEnabled + " at=" + System.currentTimeMillis())
                 val ok = HostControlBridge.dispatchEditModeState(app, target.packageName, desired)
@@ -150,11 +154,25 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                     )
                     // 兜底：1.5s 内目标没有回报真实状态（说明这一下没送到/没生效），
                     // 再按「目标自己的真实状态翻转」重发一次，避免点一次没反应
+                    // 立即向「最近上报过的其他目标」也发一次 toggle：
+                    // ROM 的前台上报常有延迟，宿主记录的目标可能还是上一个 app，
+                    // 多播 + 目标侧前台门控 => 当前 app 立刻响应，不必等通知刷新。
+                    val others = HostControlBridge.recentTargets(
+                        app,
+                        exclude = target.packageName,
+                        maxAgeMs = 30 * 60 * 1000L,
+                    ).take(2)
+                    if (others.isNotEmpty()) {
+                        for (o in others) HostControlBridge.dispatchEditModeToggle(app, o)
+                        GvLog.diag(TAG, "[GV-EDIT-DIAG] host.send.multicast others=$others")
+                    }
                     verifyToggleLater(app, target.packageName, lastReportAt)
                 } else {
                     Toast.makeText(app, R.string.host_control_no_target, Toast.LENGTH_SHORT).show()
                 }
-                GvLog.i(TAG, "[GV-EDIT-DIAG] host.send.result pkg=" + target.packageName + " ok=" + ok)
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] host.send.result pkg=" + target.packageName + " ok=" + ok)
                 GvLog.i(TAG, "edit toggle: pkg=${target.packageName} enabled=$desired ok=$ok")
                 HostControlNotifier.refresh(app)
             }

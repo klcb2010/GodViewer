@@ -65,9 +65,28 @@ class ActivityLifecycleHooker : IHooker {
         private val liveActivities =
             Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
 
+        /** 最近一次 onPostResume 的时间戳（用于「刚切回前台」的宽限判断） */
+        @Volatile
+        private var lastResumeAt = 0L
+
         fun resumedActivity(): Activity? = resumedActivity
 
         fun liveActivities(): Set<Activity> = liveActivities
+
+        /** Activity 进入 pause：清掉前台标记，避免切到后台的 app 仍被判定为"在前台" */
+        fun notePaused(activity: Activity) {
+            if (resumedActivity === activity) resumedActivity = null
+        }
+
+        /**
+         * 本进程当前是否可视为"前台"：有 resumed Activity，或最近 3 秒内刚 resume 过
+         * （广播到达时宿主可能比 Activity 生命周期快一拍）。
+         */
+        fun isForeground(): Boolean {
+            val a = resumedActivity
+            if (a != null && !a.isFinishing) return true
+            return System.currentTimeMillis() - lastResumeAt < 3000L
+        }
     }
 
     override fun onHook() {
@@ -99,6 +118,7 @@ class ActivityLifecycleHooker : IHooker {
                         val activity = param.thisObject as? Activity ?: return
                         GvLog.d(TAG, "onPostResume ${activity.javaClass.name}")
                         resumedActivity = activity
+                        lastResumeAt = System.currentTimeMillis()
                         liveActivities.add(activity)
                         ViewRuleWindows.noteActivity(activity)
                         // 弹窗 BadToken 回退：View.context 不是 Activity 时用
@@ -114,9 +134,9 @@ class ActivityLifecycleHooker : IHooker {
                             runCatching { RedFrameOverlay.attach(activity) }
                             runCatching { com.godviewer.app.target.edit.EditTouchLayer.attach(activity) }
                             runCatching { EditModeTouchInterceptor.refreshActivity(activity) }
-                            GvLog.i(
-                                TAG,
-                                "[GV-EDIT-DIAG] postResume.editAttach cls=" + activity.javaClass.name +
+                            GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] postResume.editAttach cls=" + activity.javaClass.name +
                                     " layer=" + com.godviewer.app.target.edit.EditTouchLayer.isAttached(),
                             )
                         }

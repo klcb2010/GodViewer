@@ -53,7 +53,9 @@ object EditMode {
         runCatching {
             runCatching {
                 val r = ActivityLifecycleHooker.resumedActivity()
-                GvLog.i(TAG, "[GV-EDIT-DIAG] edit.setEnabled.in value=" + value +
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] edit.setEnabled.in value=" + value +
                     " before=" + diagBefore + " module=" + ModuleGate.isEnabled() +
                     " resumed=" + r?.javaClass?.simpleName +
                     " liveA=" + ActivityLifecycleHooker.liveActivities().size +
@@ -105,7 +107,9 @@ object EditMode {
             val activities = refreshAllActivities(value)
 
             runCatching {
-                GvLog.i(TAG, "[GV-EDIT-DIAG] edit.setEnabled.mid enabled=" + enabled +
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] edit.setEnabled.mid enabled=" + enabled +
                     " changed=" + changed + " refreshed=" + activities.size +
                     " touchHooked=" + EditModeTouchInterceptor.isTouchHooked())
             }
@@ -134,7 +138,9 @@ object EditMode {
                         " touchHooked=" + EditModeTouchInterceptor.isTouchHooked() +
                         " redFrame=" + RedFrameOverlay.isAttached()
                 }.getOrDefault("diag-error")
-                GvLog.i(TAG, "[GV-EDIT-DIAG] edit.setEnabled.report " + diag)
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] edit.setEnabled.report " + diag)
                 runCatching {
                     HostControlBridge.reportForeground(
                         context = a,
@@ -153,7 +159,9 @@ object EditMode {
                 }
             }
             runCatching {
-                GvLog.i(TAG, "[GV-EDIT-DIAG] edit.setEnabled.out enabled=" + enabled +
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] edit.setEnabled.out enabled=" + enabled +
                     " took=" + (System.currentTimeMillis() - diagT0) + "ms")
             }
         }.onFailure {

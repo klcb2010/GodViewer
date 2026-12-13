@@ -62,6 +62,8 @@ class ApplicationHooker : IHooker {
                         runCatching { TargetCrashProbe.install(app) }
                             .onFailure { GvLog.e(TAG, "TargetCrashProbe.install failed", it) }
 
+                        runCatching { com.godviewer.app.target.edit.DiagFlag.apply() }
+                            .onFailure { GvLog.d(TAG, "DiagFlag.apply failed", it) }
                         runCatching { ViewRuleManager.init(app) }
                             .onFailure { GvLog.e(TAG, "ViewRuleManager.init failed", it) }
                         runCatching { DialogRuleStore.init(app) }
@@ -79,7 +81,9 @@ class ApplicationHooker : IHooker {
                             .onFailure { GvLog.e(TAG, "PopupIntercept.bootstrap failed", it) }
                         runCatching { EditModeNotification.init(app) }
                             .onFailure { GvLog.e(TAG, "EditModeNotification.init failed", it) }
-                        GvLog.i(TAG, "[GV-EDIT-DIAG] report.onCreate pkg=" + app.packageName + " edit=false")
+                        GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] report.onCreate pkg=" + app.packageName + " edit=false")
                         runCatching {
                             HostControlBridge.reportForeground(
                                 context = app,
@@ -169,7 +173,9 @@ class ApplicationHooker : IHooker {
                     runCatching { SelectedViewHighlight.clear() }
                 }
                 runCatching { EditModeNotification.refresh(app) }
-                GvLog.i(TAG, "[GV-EDIT-DIAG] report.resume cls=" + activity.javaClass.name +
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] report.resume cls=" + activity.javaClass.name +
                     " pkg=" + app.packageName + " edit=" + editOn)
                 runCatching {
                     HostControlBridge.reportForeground(
@@ -189,7 +195,9 @@ class ApplicationHooker : IHooker {
             }.onFailure { GvLog.e(TAG, "onActivityResumed failed", it) }
         }
 
-        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {
+            runCatching { ActivityLifecycleHooker.notePaused(activity) }
+        }
         override fun onActivityStopped(activity: Activity) {
             startedActivities.updateAndGet { (it - 1).coerceAtLeast(0) }
         }

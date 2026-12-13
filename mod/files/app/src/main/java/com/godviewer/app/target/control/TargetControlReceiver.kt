@@ -52,7 +52,9 @@ object TargetControlReceiver {
                 val procName = runCatching {
                     if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName() else ""
                 }.getOrDefault("")
-                GvLog.i(TAG, "[GV-EDIT-DIAG] target.recv proc=" + procName +
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] target.recv proc=" + procName +
                     " pkg=" + appRef?.packageName + " action=" + intent.action + " tokenOk=" + tokenOk)
                 if (!tokenOk) {
                     GvLog.w(TAG, "reject command: bad token")
@@ -67,6 +69,12 @@ object TargetControlReceiver {
                             intent.getBooleanExtra(HostControlBridge.EXTRA_ENABLED, false)
                         } else {
                             !EditMode.isEnabled()
+                        }
+                        // 前台门控：宿主的切换指令可能被并发发给多个"最近目标"，
+                        // 只有真正在前台的那个 app 才执行，避免后台 app 被顺带切态。
+                        if (!ActivityLifecycleHooker.isForeground()) {
+                            GvLog.i(TAG, "enable edit ignored: not foreground pkg=" + appRef?.packageName)
+                            return
                         }
                         GvLog.i(TAG, "[GV-EDIT-DIAG] target.enableEdit explicit=" + hasValue +
                             " value=" + target + " current=" + EditMode.isEnabled() + " -> setEnabled")

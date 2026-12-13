@@ -30,6 +30,9 @@ object EditModeKeyHook {
     @Volatile
     private var lastDownAt = 0L
 
+    @Volatile
+    private var lastUpAt = 0L
+
     fun installIfNeeded() {
         if (installed) return
         val handle = GvHook.findAndHookMethod(
@@ -50,19 +53,32 @@ object EditModeKeyHook {
     }
 
     private fun handleKey(param: MethodHookParam) {
-        if (!ModuleGate.isEnabled()) return
         val event = param.args.getOrNull(0) as? KeyEvent ?: return
-        if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return
         val now = SystemClock.uptimeMillis()
-        val gap = now - lastDownAt
-        if (lastDownAt != 0L && gap in 1..DOUBLE_TAP_MS) {
-            lastDownAt = 0L
-            val on = EditMode.toggle()
-            toast(if (on) "GodViewer：编辑模式已开启" else "GodViewer：编辑模式已关闭")
-            GvLog.i(TAG, "double volume-down -> edit=$on")
-        } else {
-            lastDownAt = now
+        when (event.keyCode) {
+            // 双击音量下：切换编辑模式（受模块总开关约束）
+            KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                if (!ModuleGate.isEnabled()) return
+                if (lastDownAt != 0L && now - lastDownAt in 1..DOUBLE_TAP_MS) {
+                    lastDownAt = 0L
+                    val on = EditMode.toggle()
+                    toast(if (on) "GodViewer：编辑模式已开启" else "GodViewer：编辑模式已关闭")
+                    GvLog.i(TAG, "double volume-down -> edit=$on")
+                } else {
+                    lastDownAt = now
+                }
+            }
+            // 双击音量上：切换「诊断日志」开关（默认关，开 30 分钟）
+            KeyEvent.KEYCODE_VOLUME_UP -> {
+                if (lastUpAt != 0L && now - lastUpAt in 1..DOUBLE_TAP_MS) {
+                    lastUpAt = 0L
+                    val on = DiagFlag.toggle()
+                    toast(if (on) "GodViewer：诊断日志已开启 30 分钟" else "GodViewer：诊断日志已关闭")
+                } else {
+                    lastUpAt = now
+                }
+            }
         }
     }
 

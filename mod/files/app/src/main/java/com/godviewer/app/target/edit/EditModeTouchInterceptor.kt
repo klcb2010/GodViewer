@@ -149,7 +149,9 @@ object EditModeTouchInterceptor {
             )
         }.onFailure { GvLog.e(TAG, "setGlobalHookClick failed", it) }
         runCatching {
-            GvLog.i(TAG, "[GV-EDIT-DIAG] refresh.act cls=" + activity?.javaClass?.name +
+            GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] refresh.act cls=" + activity?.javaClass?.name +
                 " decor=" + decor.javaClass?.name + " decorChildren=" + diagChildren +
                 " decorSize=" + decor.width + "x" + decor.height +
                 " shown=" + decor.isShown + " attached=" + decor.isAttachedToWindow +
@@ -179,10 +181,14 @@ object EditModeTouchInterceptor {
      */
     fun performEditTap(activity: Activity, rawX: Float, rawY: Float): Boolean {
         val target = ViewHitUtil.findEditTarget(activity.window.decorView, rawX, rawY) ?: run {
-            GvLog.i(TAG, "[GV-EDIT-DIAG] layer.tap.miss consumed at " + rawX + "," + rawY)
+            GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] layer.tap.miss consumed at " + rawX + "," + rawY)
             return true
         }
-        GvLog.i(TAG, "[GV-EDIT-DIAG] layer.tap.hit cls=" + target.javaClass.name +
+        GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] layer.tap.hit cls=" + target.javaClass.name +
             " size=" + target.width + "x" + target.height)
         if (FlutterBridge.engineCaptured && FlutterBridge.isFlutterSurface(target)) {
             runCatching { FlutterEditCoordinator.handleEditTap(activity, rawX, rawY) }
@@ -212,7 +218,9 @@ object EditModeTouchInterceptor {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 runCatching {
-                    GvLog.i(TAG, "[GV-EDIT-DIAG] touch.down raw=" + event.rawX + "," + event.rawY +
+                    GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] touch.down raw=" + event.rawX + "," + event.rawY +
                         " pickBarHit=" + ViewPickBar.hitTest(event.rawX, event.rawY))
                 }
                 // 精准定位条上的触摸：整段放行，交给条自身按钮处理
@@ -270,7 +278,9 @@ object EditModeTouchInterceptor {
                 ) ?: run {
                     // 编辑模式下的一次有效点击：即使没命中可编辑控件，也不把点击透给目标 app
                     // （否则「编辑状态下还能点出弹窗/跳页面」）
-                    GvLog.i(TAG, "[GV-EDIT-DIAG] touch.miss consumed (not passed through) at " +
+                    GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] touch.miss consumed (not passed through) at " +
                         event.getRawX(idx) + "," + event.getRawY(idx))
                     GvLog.d(
                         TAG,
@@ -298,7 +308,9 @@ object EditModeTouchInterceptor {
                     GvLog.d(TAG, "flutter hitTest miss at ${event.getRawX(idx)},${event.getRawY(idx)}")
                     return false
                 }
-                GvLog.i(TAG, "[GV-EDIT-DIAG] touch.hit cls=" + target.javaClass.name +
+                GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] touch.hit cls=" + target.javaClass.name +
                     " size=" + target.width + "x" + target.height)
                 GvLog.d(
                     TAG,
@@ -307,7 +319,9 @@ object EditModeTouchInterceptor {
                 // 精准定位条：点选后先进入「选中 + 层级微调」态，点条上的「编辑」才弹属性框
                 // （对标上帝模式的 node selector；条不可用时退回原来的「直接弹编辑框」）
                 val picked = runCatching { ViewPickBar.show(activity, target) }.getOrDefault(false)
-                runCatching { GvLog.i(TAG, "[GV-EDIT-DIAG] touch.pickbar picked=" + picked) }
+                runCatching { GvLog.diag(
+                TAG,
+                "[GV-EDIT-DIAG] touch.pickbar picked=" + picked) }
                 if (picked) {
                     // 触摸被消费 = 控件点击被拦截：上报宿主累计首页「已拦截次数」
                     HostControlBridge.reportControlIntercepted(activity, activity.packageName)
