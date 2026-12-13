@@ -33,7 +33,7 @@ jobs:
       UPSTREAM_URL: https://github.com/tobbytian/GodViewer.git
       # 固定签名（本仓库实际使用的四个 secrets，另带旧命名兜底）
       KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 }}
-      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS || secrets.KEY_ALIAS }}
+      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'com.godviewer.app' }}
       KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD || secrets.STORE_PASSWORD }}
       KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD || secrets.KEY_PASSWORD }}
     steps:

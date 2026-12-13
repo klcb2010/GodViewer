@@ -1,0 +1,74 @@
+name: Sign check
+
+# 只验证「固定签名链路」是否可用，不构建、不发布、不消耗版本号。
+# 手动触发：Actions → Sign check → Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'com.godviewer.app' }}
+      KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
+      KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
+    steps:
+      - name: Show which secrets resolved
+        run: |
+          python3 -c "import os;print('KS_B64 len =',len(os.environ.get('KS_B64','')));print('KS_ALIAS =',os.environ.get('KS_ALIAS',''));print('store pass len =',len(os.environ.get('KS_STORE_PASS','')));print('key pass len =',len(os.environ.get('KS_KEY_PASS','')))"
+
+      - name: Decode keystore
+        run: |
+          set -euo pipefail
+          python3 -c "import base64,os,re;raw=os.environ['KS_B64'];bad=len(re.findall(r'[^A-Za-z0-9+/=\s,]',raw));s=re.sub(r'[^A-Za-z0-9+/=]','',raw);s+='='*(-len(s)%4);d=base64.b64decode(s);print('bad chars',bad,'-> bytes',len(d),'head',d[:8].hex());open(os.path.join(os.environ['RUNNER_TEMP'],'release.jks'),'wb').write(d)"
+          ls -l "$RUNNER_TEMP/release.jks"
+          # 识别 keystore 类型：JKS 魔数 FEEDFEED，PKCS12 以 3082 开头
+          python3 -c "import os;h=open(os.path.join(os.environ['RUNNER_TEMP'],'release.jks'),'rb').read(4);print('magic', h.hex(), '->', 'JKS' if h.hex()=='feedfeed' else ('PKCS12' if h[:1]==b'\x30' else 'unknown'))"
+
+      - name: List keystore entries
+        run: |
+          set -uo pipefail
+          KS="$RUNNER_TEMP/release.jks"
+          echo "== 尝试 PKCS12 =="
+          keytool -list -keystore "$KS" -storetype PKCS12 -storepass "$KS_STORE_PASS" 2>&1 | grep -viE "warning" | head -20 || true
+          echo "== 尝试 JKS =="
+          keytool -list -keystore "$KS" -storetype JKS -storepass "$KS_STORE_PASS" 2>&1 | grep -viE "warning" | head -20 || true
+
+      - name: Verify alias and key password
+        run: |
+          set -uo pipefail
+          KS="$RUNNER_TEMP/release.jks"
+          for T in PKCS12 JKS; do
+            echo "== export cert ($T, alias=$KS_ALIAS) =="
+            if keytool -exportcert -alias "$KS_ALIAS" -keystore "$KS" -storetype "$T" \
+                 -storepass "$KS_STORE_PASS" -keypass "${KS_KEY_PASS:-$KS_STORE_PASS}" 2>/tmp/e.txt | sha256sum; then
+              echo "OK with $T"; echo "$T" > "$RUNNER_TEMP/kstype"; break
+            else
+              cat /tmp/e.txt
+            fi
+          done
+          [ -f "$RUNNER_TEMP/kstype" ] || { echo "::error::alias / 密码不匹配"; exit 1; }
+
+      - name: Sign a dummy apk with apksigner
+        run: |
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          echo "build-tools: $BT"
+          mkdir -p dummy && printf '%s' '<?xml version="1.0" encoding="utf-8"?><manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.godviewer.signtest"/>' > dummy/AndroidManifest.xml
+          (cd dummy && zip -q -X ../dummy.apk AndroidManifest.xml)
+          "$BT/apksigner" sign \
+            --ks "$RUNNER_TEMP/release.jks" \
+            --ks-key-alias "$KS_ALIAS" \
+            --ks-pass "pass:$KS_STORE_PASS" \
+            --key-pass "pass:${KS_KEY_PASS:-$KS_STORE_PASS}" \
+            --min-sdk-version 23 \
+            --out signed.apk dummy.apk
+          echo "== verify =="
+          "$BT/apksigner" verify --verbose --print-certs signed.apk | head -25
+
+      - name: Summary
+        run: echo "签名链路可用：keystore 解码、alias/密码、apksigner 签名与校验全部通过。"
