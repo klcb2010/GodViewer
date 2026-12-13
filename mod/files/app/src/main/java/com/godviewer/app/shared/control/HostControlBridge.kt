@@ -271,6 +271,21 @@ object HostControlBridge {
         if (markReported) {
             editor.putLong(KEY_UPDATED_AT, System.currentTimeMillis())
         }
+        // 记住每个包名最近一次的编辑态：前台切换（探针/轮询）恢复该应用时，
+        // 通知上的「开启/关闭编辑」才不会显示错
+        runCatching {
+            val map = parseEditMap(prefs.getString(KEY_EDIT_MAP, ""))
+            map.remove(safePkg)
+            map[safePkg] = editEnabled
+            while (map.size > MAX_EDIT_MAP) {
+                val first = map.keys.firstOrNull() ?: break
+                map.remove(first)
+            }
+            editor.putString(
+                KEY_EDIT_MAP,
+                map.entries.joinToString(";") { "${it.key}|${if (it.value) 1 else 0}" },
+            )
+        }
         editor.apply()
         if (markReported) recordRecent(prefs, safePkg)
     }
@@ -288,6 +303,26 @@ object HostControlBridge {
     }
 
     private const val KEY_RECENT = "recent_targets"
+    private const val KEY_EDIT_MAP = "edit_state_map"
+    private const val MAX_EDIT_MAP = 16
+
+    /** 该包名最近一次的编辑态（未知返回 null） */
+    fun rememberedEditEnabled(context: Context, packageName: String): Boolean? {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return parseEditMap(prefs.getString(KEY_EDIT_MAP, "")).get(packageName.trim())
+    }
+
+    private fun parseEditMap(raw: String?): LinkedHashMap<String, Boolean> {
+        val map = LinkedHashMap<String, Boolean>()
+        for (e in (raw ?: "").split(';')) {
+            val i = e.lastIndexOf('|')
+            if (i > 0) {
+                val k = e.substring(0, i)
+                if (k.isNotEmpty()) map[k] = e.substring(i + 1) == "1"
+            }
+        }
+        return map
+    }
     private const val MAX_RECENT = 5
 
     /** 记录「最近上报过的目标」（按时间升序，最多 [MAX_RECENT] 个） */

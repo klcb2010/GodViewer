@@ -76,7 +76,8 @@ object ForegroundTracker {
             ctx,
             actual,
             ForegroundProbe.labelOf(ctx, actual),
-            editEnabled = false,
+            // 用该应用最近一次已知的编辑态，避免切回来时通知显示成「未开启」
+            editEnabled = HostControlBridge.rememberedEditEnabled(ctx, actual) ?: false,
             markReported = false,
         )
         HostControlNotifier.refresh(ctx)

@@ -141,7 +141,7 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                             app,
                             actual,
                             ForegroundProbe.labelOf(app, actual),
-                            editEnabled = false,
+                            editEnabled = HostControlBridge.rememberedEditEnabled(app, actual) ?: false,
                             markReported = false,
                         )
                         HostControlNotifier.refresh(app)
