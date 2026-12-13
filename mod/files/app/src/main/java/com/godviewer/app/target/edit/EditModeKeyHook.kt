@@ -35,13 +35,13 @@ object EditModeKeyHook {
         val handle = GvHook.findAndHookMethod(
             Activity::class.java,
             "dispatchKeyEvent",
-            KeyEvent::class.java,
             object : GvMethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    runCatching { handle(param) }
+                    runCatching { handleKey(param) }
                         .onFailure { GvLog.e(TAG, "key hook failed", it) }
                 }
             },
+            KeyEvent::class.java,
         )
         if (handle != null) {
             installed = true
@@ -49,7 +49,7 @@ object EditModeKeyHook {
         }
     }
 
-    private fun handle(param: MethodHookParam) {
+    private fun handleKey(param: MethodHookParam) {
         if (!ModuleGate.isEnabled()) return
         val event = param.args.getOrNull(0) as? KeyEvent ?: return
         if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return
