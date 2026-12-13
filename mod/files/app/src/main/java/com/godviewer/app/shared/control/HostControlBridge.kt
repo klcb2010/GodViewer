@@ -132,6 +132,13 @@ object HostControlBridge {
     /** 目标端附带的诊断串（仅 [GV-EDIT-DIAG] 排查期使用，宿主直接打进日志） */
     const val EXTRA_DEBUG = "debug"
     const val EXTRA_TOKEN = "token"
+
+    /**
+     * 宿主→目标：标记这是一次「多播」的 toggle（宿主在等不到前台上报时，
+     * 同时发给最近几个目标）。目标端据此做前台门控，只让真正在前台的 app 响应；
+     * 不带该 extra 的 explicit 指令行为与旧版完全一致。
+     */
+    const val EXTRA_MULTICAST = "gv_multicast"
     const val EXTRA_RULES_JSON = "rules_json"
     const val EXTRA_DIALOG_RULES_JSON = "dialog_rules_json"
     const val EXTRA_KIND = "popup_kind"
@@ -428,6 +435,7 @@ object HostControlBridge {
                     setPackage(pkg)
                     putExtra(EXTRA_TOKEN, CONTROL_TOKEN)
                     putExtra(EXTRA_PACKAGE, pkg)
+                    putExtra(EXTRA_MULTICAST, true)
                 },
             )
             GvLog.d(TAG, "dispatch toggle (no explicit value) -> $pkg")

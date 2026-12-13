@@ -70,9 +70,11 @@ object TargetControlReceiver {
                         } else {
                             !EditMode.isEnabled()
                         }
-                        // 前台门控：宿主的切换指令可能被并发发给多个"最近目标"，
-                        // 只有真正在前台的那个 app 才执行，避免后台 app 被顺带切态。
-                        if (!ActivityLifecycleHooker.isForeground()) {
+                        // 前台门控：仅对「多播」指令生效（宿主等不到前台上报时会同时发给
+                        // 最近几个目标），只有真正在前台的那个 app 才执行；
+                        // 普通的 explicit 指令不变，避免影响既有行为。
+                        val multicast = intent.getBooleanExtra(HostControlBridge.EXTRA_MULTICAST, false)
+                        if (multicast && !ActivityLifecycleHooker.isForeground()) {
                             GvLog.i(TAG, "enable edit ignored: not foreground pkg=" + appRef?.packageName)
                             return
                         }
