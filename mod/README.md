@@ -29,6 +29,7 @@ mod/
 | 模块总开关 | `ModuleGate.kt`、`HostPrefs.kt`、`HostPrefsNames.kt`、`HomeFragment.kt`、`fragment_home.xml`、`strings.xml` |
 | 红框布局视图 | `RedFrameOverlay.kt`、`ActivityLifecycleHooker.kt`、`SelectedViewHighlight.kt` |
 | 上帝模式同款右侧精准定位条 | `ViewPickBar.kt`、`drawable-xhdpi/pickbar_*.png` |
+| APP 图标（含自适应图标前景/背景） | `mipmap-*/ic_launcher*.png`、`drawable-nodpi/ic_launcher_foreground.png`、`drawable/ic_launcher_background.xml` |
 
 `app/build.gradle` **不整文件覆盖**（上游版本号写在里面），只由 `patch_build_gradle.py`
 改三行：debug 的 `versionCodeOverride` / `versionNameOverride` / `BuildConfig.VERSION_NAME`，

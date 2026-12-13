@@ -38,7 +38,7 @@ if [ -f "$MOD_DIR/files.manifest" ]; then
       drift=$((drift + 1))
     fi
   done < "$MOD_DIR/files.manifest"
-  [ "$drift" -eq 0 ] && log "upstream baseline clean (14 files)"
+  [ "$drift" -eq 0 ] && log "upstream baseline clean ($(wc -l < "$MOD_DIR/files.manifest") files)"
 fi
 
 # --- 1. 覆盖 mod/files 到仓库同名路径 ---
