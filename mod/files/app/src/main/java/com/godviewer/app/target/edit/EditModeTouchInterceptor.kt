@@ -45,12 +45,16 @@ object EditModeTouchInterceptor {
     private val knownActivityRefs = java.util.concurrent.CopyOnWriteArrayList<WeakReference<Activity>>()
 
     fun knownActivities(): List<Activity> {
+        // 注意：CopyOnWriteArrayList 的 iterator 是快照，不支持 remove()
+        // （在 iterator 上 remove 会抛 UnsupportedOperationException，把整个
+        //  refreshAllActivities 打成空列表 = 退出编辑时拆不掉 click wrapper）
         val out = ArrayList<Activity>(knownActivityRefs.size)
-        val it = knownActivityRefs.iterator()
-        while (it.hasNext()) {
-            val a = it.next().get()
-            if (a == null || a.isFinishing) it.remove() else out.add(a)
+        val dead = ArrayList<WeakReference<Activity>>()
+        for (ref in knownActivityRefs) {
+            val a = ref.get()
+            if (a == null || a.isFinishing) dead.add(ref) else out.add(a)
         }
+        if (dead.isNotEmpty()) knownActivityRefs.removeAll(dead)
         return out
     }
     private var touchHooked = false

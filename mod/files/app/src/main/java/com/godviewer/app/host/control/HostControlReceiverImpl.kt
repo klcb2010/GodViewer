@@ -292,6 +292,14 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                     } else {
                         GvLog.d(TAG, "toggle verify(${delay}ms): target reported, ok")
                     }
+                    if (delay == delays.last() && cur.updatedAt <= lastReportAt) {
+                        // 三次都没回报：目标进程大概率没在跑/被冻结，给出可见提示
+                        Toast.makeText(
+                            app,
+                            "目标未响应：请把目标应用切到前台再试一次",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
                 }
             }, delay)
         }
