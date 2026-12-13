@@ -293,12 +293,29 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                         GvLog.d(TAG, "toggle verify(${delay}ms): target reported, ok")
                     }
                     if (delay == delays.last() && cur.updatedAt <= lastReportAt) {
-                        // 三次都没回报：目标进程大概率没在跑/被冻结，给出可见提示
-                        Toast.makeText(
+                        // 三次都没回报：宿主记录的目标可能已经过期（比如实际前台换了 app
+                        // 而这次上报被 ROM 丢掉）。向最近 10 分钟内上报过的其他目标补发，
+                        // 让"当前真正的那个 app"也能收到切换指令。
+                        val others = HostControlBridge.recentTargets(
                             app,
-                            "目标未响应：请把目标应用切到前台再试一次",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                            exclude = pkg,
+                            maxAgeMs = 10 * 60 * 1000L,
+                        ).take(2)
+                        if (others.isNotEmpty()) {
+                            GvLog.w(TAG, "toggle verify: $pkg 无响应，补发到 $others")
+                            for (o in others) HostControlBridge.dispatchEditModeToggle(app, o)
+                            Toast.makeText(
+                                app,
+                                "目标未响应，已尝试最近的其他应用：${others.joinToString()}",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                app,
+                                "目标未响应：请把目标应用切到前台再试一次",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                     }
                 }
             }, delay)

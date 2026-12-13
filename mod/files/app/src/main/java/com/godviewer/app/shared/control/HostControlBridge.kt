@@ -173,6 +173,8 @@ object HostControlBridge {
         runCatching {
             val intent = Intent(action).apply {
                 component = ComponentName(BuildConfig.PACKAGE_NAME, HOST_RECEIVER)
+                // ROM 对后台广播的拦截较严，显式组件 + 该 flag 能明显提高送达率
+                addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND)
                 putExtra(EXTRA_PACKAGE, packageName)
                 putExtra(EXTRA_TOKEN, CONTROL_TOKEN)
                 configure()
@@ -250,6 +252,7 @@ object HostControlBridge {
             editor.putLong(KEY_UPDATED_AT, System.currentTimeMillis())
         }
         editor.apply()
+        if (markReported) recordRecent(prefs, safePkg)
     }
 
     fun currentTarget(context: Context): TargetState? {
@@ -262,6 +265,43 @@ object HostControlBridge {
             editEnabled = prefs.getBoolean(KEY_EDIT_ENABLED, false),
             updatedAt = prefs.getLong(KEY_UPDATED_AT, 0L),
         )
+    }
+
+    private const val KEY_RECENT = "recent_targets"
+    private const val MAX_RECENT = 5
+
+    /** 记录「最近上报过的目标」（按时间升序，最多 [MAX_RECENT] 个） */
+    private fun recordRecent(prefs: android.content.SharedPreferences, pkg: String) {
+        val raw = prefs.getString(KEY_RECENT, "").orEmpty()
+        val map = LinkedHashMap<String, Long>()
+        for (e in raw.split(',')) {
+            val i = e.indexOf('|')
+            if (i > 0) map[e.substring(0, i)] = e.substring(i + 1).toLongOrNull() ?: 0L
+        }
+        map.remove(pkg)
+        map[pkg] = System.currentTimeMillis()
+        while (map.size > MAX_RECENT) map.remove(map.keys.first())
+        prefs.edit()
+            .putString(KEY_RECENT, map.entries.joinToString(",") { "${it.key}|${it.value}" })
+            .apply()
+    }
+
+    /**
+     * 最近上报过的目标包名（新的在前）。用于「当前目标没响应时逐个补发」的兜底：
+     * ROM 偶尔会丢掉前台上报，导致宿主以为目标还是上一个 app。
+     */
+    fun recentTargets(context: Context, exclude: String? = null, maxAgeMs: Long = 0L): List<String> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_RECENT, "").orEmpty()
+        val pairs = raw.split(',').mapNotNull { e ->
+            val i = e.indexOf('|')
+            if (i <= 0) null else e.substring(0, i) to (e.substring(i + 1).toLongOrNull() ?: 0L)
+        }
+        val now = System.currentTimeMillis()
+        return pairs.sortedByDescending { it.second }
+            .filter { it.first != exclude }
+            .filter { maxAgeMs <= 0L || now - it.second <= maxAgeMs }
+            .map { it.first }
     }
 
     /**
