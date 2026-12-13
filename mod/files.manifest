@@ -25,3 +25,4 @@ a97129da4ecf1a6cb1ac4846dd11f6449cdb1c13bd18981921893765213bb462 app/src/main/re
 597cd0ee793689d16fc3abe3affbaed5a6f862434e7aaca1489cecd0c25234a5 app/src/main/res/drawable-nodpi/ic_launcher_foreground.png
 b0a6ecc83858959e2f271e2590f164bbe61488affc01fdb32f83e28e770009b4 app/src/main/res/drawable/ic_launcher_background.xml
 ea7c4af131fe27e0fa40e6ecc5129787908c9e2bb5661fc5a08570860cc7e4fb app/src/main/java/com/godviewer/app/target/rule/ViewRuleManager.kt
+4a75e524535035763fd552c7739aa33a1a8588f8efbd4f33ec64a6a56777d405 app/src/main/java/com/godviewer/app/host/MainActivity.kt

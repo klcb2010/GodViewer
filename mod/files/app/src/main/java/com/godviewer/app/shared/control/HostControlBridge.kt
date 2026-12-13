@@ -264,6 +264,20 @@ object HostControlBridge {
         )
     }
 
+    /**
+     * 仅在目标状态过期（[staleMs] 内没有任何上报）时清理。
+     *
+     * 打开宿主就无条件清空会导致：用户看一眼 GodViewer → 回到目标 app → 通知一直显示
+     * 「尚无活动目标」→ 点按钮只弹「无目标」，看起来就是"切换编辑失效"。
+     */
+    fun clearTargetStateIfStale(context: Context, staleMs: Long) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val updated = prefs.getLong(KEY_UPDATED_AT, 0L)
+        if (updated <= 0L || System.currentTimeMillis() - updated > staleMs) {
+            clearTargetState(context)
+        }
+    }
+
     /** Clear remembered target (e.g. when host UI is opened again). */
     fun clearTargetState(context: Context) {
         context.applicationContext
