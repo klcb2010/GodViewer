@@ -119,11 +119,23 @@ object EditMode {
 
             app?.let { a ->
                 runCatching { EditModeNotification.refresh(a) }
+                val diag = runCatching {
+                    val live = ActivityLifecycleHooker.liveActivities().size
+                    val known = EditModeTouchInterceptor.knownActivities().size
+                    val res = ActivityLifecycleHooker.resumedActivity()
+                    "changed=" + changed + " liveA=" + live + " knownA=" + known +
+                        " resumed=" + (res?.javaClass?.name ?: "null") +
+                        " refreshed=" + activities.size +
+                        " touchHooked=" + EditModeTouchInterceptor.isTouchHooked() +
+                        " redFrame=" + RedFrameOverlay.isAttached()
+                }.getOrDefault("diag-error")
+                GvLog.i(TAG, "[GV-EDIT-DIAG] edit.setEnabled.report " + diag)
                 runCatching {
                     HostControlBridge.reportForeground(
                         context = a,
                         packageName = a.packageName,
                         editEnabled = enabled,
+                        debug = diag,
                     )
                 }
                 // 开关编辑是关键节点：强制推一次全量 debug ring

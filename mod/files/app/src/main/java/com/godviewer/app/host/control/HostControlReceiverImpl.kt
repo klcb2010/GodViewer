@@ -104,7 +104,8 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                     val prev = HostControlBridge.currentTarget(app)
                     GvLog.i(TAG, "[GV-EDIT-DIAG] host.recv.foreground pkg=" + pkg +
                         " edit=" + editEnabled + " prevPkg=" + prev?.packageName +
-                        " changed=" + (prev?.packageName != pkg))
+                        " changed=" + (prev?.packageName != pkg) +
+                        " debug=" + intent.getStringExtra(HostControlBridge.EXTRA_DEBUG))
                 }
                 HostControlBridge.saveTargetState(app, pkg, label, editEnabled)
                 // 目标不再发布自己的编辑模式通知，这里只需按开关刷新本体控制通知

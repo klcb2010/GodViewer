@@ -129,6 +129,8 @@ object HostControlBridge {
     const val EXTRA_PACKAGE = "package_name"
     const val EXTRA_LABEL = "app_label"
     const val EXTRA_EDIT_ENABLED = "edit_enabled"
+    /** 目标端附带的诊断串（仅 [GV-EDIT-DIAG] 排查期使用，宿主直接打进日志） */
+    const val EXTRA_DEBUG = "debug"
     const val EXTRA_TOKEN = "token"
     const val EXTRA_RULES_JSON = "rules_json"
     const val EXTRA_DIALOG_RULES_JSON = "dialog_rules_json"
@@ -215,12 +217,18 @@ object HostControlBridge {
         GvLog.d(TAG, "requestPopupInterceptState pkg=$packageName")
     }
 
-    fun reportForeground(context: Context, packageName: String, editEnabled: Boolean) {
+    fun reportForeground(
+        context: Context,
+        packageName: String,
+        editEnabled: Boolean,
+        debug: String? = null,
+    ) {
         val label = runCatching { resolveLabel(context.applicationContext, packageName) }
             .getOrDefault(packageName)
         sendToHost(context, ACTION_TARGET_FOREGROUND, packageName, "reportForeground") {
             putExtra(EXTRA_LABEL, label)
             putExtra(EXTRA_EDIT_ENABLED, editEnabled)
+            if (!debug.isNullOrEmpty()) putExtra(EXTRA_DEBUG, debug)
         }
         GvLog.d(TAG, "reportForeground pkg=$packageName edit=$editEnabled")
     }
