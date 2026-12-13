@@ -16,6 +16,8 @@ import com.godviewer.app.R
 import com.godviewer.app.shared.GvLog
 import com.godviewer.app.shared.IGNORE_HOOK
 import com.godviewer.app.target.dispatch.ViewDispatcher
+import com.godviewer.app.target.rule.ViewRuleManager
+import com.godviewer.app.shared.model.ViewRule
 import com.godviewer.app.target.hook.ModuleRes.moduleRes
 import java.lang.ref.WeakReference
 
@@ -58,7 +60,8 @@ object ViewPickBar {
 
     private var nodes: MutableList<WeakReference<View>> = ArrayList()
     private var index = 0
-    private val undoStack = ArrayList<Pair<WeakReference<View>, Int>>()
+    private val blockedRules = ArrayList<ViewRule>()
+    private var lastActivityRef: WeakReference<Activity>? = null
     private var atLeft = false
 
     fun isShowing(): Boolean = panelRef?.get()?.getParent() != null
@@ -163,7 +166,8 @@ object ViewPickBar {
             sliderRef = null
             nodes = ArrayList()
             index = 0
-            undoStack.clear()
+            blockedRules.clear()
+            lastActivityRef = null
         }.onFailure { GvLog.e(TAG, "hide failed", it) }
     }
 
@@ -311,29 +315,48 @@ object ViewPickBar {
         select(index + delta, highlight = true)
     }
 
-    /** ⊘ 屏蔽：当前控件直接 GONE，压入撤销栈，并从节点序列里摘掉 */
+    /**
+     * ⊘ 屏蔽：写一条 **visibility=GONE 的持久化规则**（走本模块规则系统，
+     * 规则管理里能看到、能删、重启后仍然生效），而不是裸改 visibility。
+     */
     private fun blockCurrent() {
         val view = currentTarget() ?: return
-        undoStack.add(WeakReference(view) to view.visibility)
         runCatching {
             SelectedViewHighlight.clear()
-            view.visibility = View.GONE
-        }.onFailure { GvLog.e(TAG, "block failed", it) }
+            val activity = ViewRuleManager.activityFor(view)
+            val rule = ViewRuleManager.createRule(view)
+                ?: throw IllegalStateException("cannot build rule key for this view")
+            rule.modified = rule.modified.copy(visibility = View.GONE)
+            rule.changedVisibility = true
+            ViewRuleManager.saveRule(rule)
+            if (activity != null) {
+                lastActivityRef = WeakReference(activity)
+                ViewRuleManager.applyRuleToView(view, rule)
+            } else {
+                view.visibility = View.GONE
+            }
+            blockedRules.add(rule)
+            GvLog.d(TAG, "block rule saved ${view.javaClass.simpleName} total=${blockedRules.size}")
+        }.onFailure {
+            GvLog.e(TAG, "block failed, fallback to plain GONE", it)
+            runCatching { view.visibility = View.GONE }
+        }
         nodes.removeAt(index)
         index = index.coerceIn(0, (nodes.size - 1).coerceAtLeast(0))
         sliderRef?.get()?.max = (nodes.size - 1).coerceAtLeast(0)
-        GvLog.d(TAG, "blocked ${view.javaClass.simpleName} remain=${nodes.size}")
         if (nodes.isNotEmpty()) select(index, highlight = true) else hide()
     }
 
-    /** ↩ 撤销上一次屏蔽 */
+    /** ↩ 撤销上一次屏蔽：删掉那条规则并把视图还原 */
     private fun revokeLast() {
-        while (undoStack.isNotEmpty()) {
-            val (ref, vis) = undoStack.removeAt(undoStack.size - 1)
-            val view = ref.get() ?: continue
-            runCatching { view.visibility = vis }
+        while (blockedRules.isNotEmpty()) {
+            val rule = blockedRules.removeAt(blockedRules.size - 1)
+            runCatching {
+                val activity = lastActivityRef?.get()
+                ViewRuleManager.deleteRule(rule, listOfNotNull(activity))
+                GvLog.d(TAG, "revoke rule ${rule.viewClass}")
+            }.onFailure { GvLog.e(TAG, "revoke failed", it) }
             refreshNodes()
-            GvLog.d(TAG, "revoke ${view.javaClass.simpleName} -> vis=$vis")
             return
         }
     }
