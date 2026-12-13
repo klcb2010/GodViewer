@@ -51,6 +51,18 @@ object EditMode {
         runCatching {
             if (value && !ModuleGate.isEnabled()) {
                 GvLog.d(TAG, "ignore enable: module disabled")
+                // 关键：被总开关拒绝时也要回报真实状态（false），
+                // 否则宿主侧乐观更新会把通知永久卡在「编辑模式已开启」，点退出也没反应
+                app?.let { a ->
+                    runCatching { HostControlBridge.reportForeground(a, a.packageName, false) }
+                    runCatching {
+                        android.widget.Toast.makeText(
+                            a,
+                            "模块总开关已关闭：请在上帝视角首页打开后再试",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
                 return
             }
             val changed = enabled != value

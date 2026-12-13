@@ -1,0 +1,75 @@
+package com.godviewer.app.target.edit
+
+import android.app.Activity
+import android.os.SystemClock
+import android.view.KeyEvent
+import com.godviewer.app.shared.AndroidAppCompat
+import com.godviewer.app.shared.GvLog
+import com.godviewer.app.target.hook.GvHook
+import com.godviewer.app.target.hook.GvMethodHook
+import com.godviewer.app.target.hook.MethodHookParam
+
+/**
+ * 目标进程内的「编辑模式」快捷开关：**600ms 内连按两次音量下键** 切换编辑模式。
+ *
+ * 为什么需要它：宿主通知上的按钮依赖宿主进程存活 + PendingIntent 有效。
+ * 某些 ROM（MIUI 等）在清理后台时会 force-stop 宿主，通知还在但按钮点不动，
+ * 这时就完全没法进/出编辑模式。这个入口跑在目标 app 自己的进程里，
+ * 不受宿主状态影响，永远可用。
+ *
+ * 不消费按键：音量本身照常变化，只是"第二次"被我们识别为手势。
+ */
+object EditModeKeyHook {
+
+    private const val TAG = "EditKey"
+    private const val DOUBLE_TAP_MS = 600L
+
+    @Volatile
+    private var installed = false
+
+    @Volatile
+    private var lastDownAt = 0L
+
+    fun installIfNeeded() {
+        if (installed) return
+        val handle = GvHook.findAndHookMethod(
+            Activity::class.java,
+            "dispatchKeyEvent",
+            KeyEvent::class.java,
+            object : GvMethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    runCatching { handle(param) }
+                        .onFailure { GvLog.e(TAG, "key hook failed", it) }
+                }
+            },
+        )
+        if (handle != null) {
+            installed = true
+            GvLog.i(TAG, "double-volume-down hook installed")
+        }
+    }
+
+    private fun handle(param: MethodHookParam) {
+        if (!ModuleGate.isEnabled()) return
+        val event = param.args.getOrNull(0) as? KeyEvent ?: return
+        if (event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return
+        val now = SystemClock.uptimeMillis()
+        val gap = now - lastDownAt
+        if (lastDownAt != 0L && gap in 1..DOUBLE_TAP_MS) {
+            lastDownAt = 0L
+            val on = EditMode.toggle()
+            toast(if (on) "GodViewer：编辑模式已开启" else "GodViewer：编辑模式已关闭")
+            GvLog.i(TAG, "double volume-down -> edit=$on")
+        } else {
+            lastDownAt = now
+        }
+    }
+
+    private fun toast(msg: String) {
+        runCatching {
+            val app = AndroidAppCompat.currentApplication() ?: return
+            android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+}

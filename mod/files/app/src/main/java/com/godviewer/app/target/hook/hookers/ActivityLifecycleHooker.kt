@@ -107,6 +107,7 @@ class ActivityLifecycleHooker : IHooker {
                         RecyclerBindingHooker.installIfNeeded(activity)
                         replay(activity, captureThumbs = true)
                         registerLayoutListener(activity)
+                        installQuickToggle()
                         // 编辑模式跨 Activity 切换：红框层要重挂到新的 decorView
                         if (EditMode.isEnabled()) {
                             runCatching { RedFrameOverlay.attach(activity) }
@@ -140,6 +141,12 @@ class ActivityLifecycleHooker : IHooker {
                 }
             },
         )
+    }
+
+    /** 目标进程内的编辑模式快捷开关（双按音量下），不依赖宿主进程存活 */
+    private fun installQuickToggle() {
+        runCatching { com.godviewer.app.target.edit.EditModeKeyHook.installIfNeeded() }
+            .onFailure { GvLog.e(TAG, "install quick toggle failed", it) }
     }
 
     private fun registerLayoutListener(activity: Activity) {
