@@ -1,6 +1,7 @@
 package com.godviewer.app.target.hook.hookers
 
 import android.app.Activity
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
 import com.godviewer.app.shared.GvLog
@@ -34,6 +35,23 @@ class ActivityLifecycleHooker : IHooker {
 
     private val layoutListeners = WeakHashMap<Activity, ViewTreeObserver.OnGlobalLayoutListener>()
     private val preDrawListeners = WeakHashMap<Activity, ViewTreeObserver.OnPreDrawListener>()
+
+    /** 每帧 replay 的节流时间戳（规则多的大 app 上必须节流，否则主线程被占满） */
+    private val lastPreDrawReplayAt = WeakHashMap<Activity, Long>()
+
+    /**
+     * 重放间隔：规则越多，整树对账越贵。淘宝这类 100+ 条（多为列表项）规则的
+     * 场景，每帧全量重放会占满主线程，连「切换编辑模式」的广播都处理不过来。
+     */
+    private fun replayIntervalMs(): Long {
+        val n = runCatching { ViewRuleManager.allRules().size }.getOrDefault(0)
+        return when {
+            n <= 10 -> 60L
+            n <= 40 -> 150L
+            n <= 120 -> 300L
+            else -> 500L
+        }
+    }
 
     companion object {
         private const val TAG = "Lifecycle"
@@ -115,6 +133,7 @@ class ActivityLifecycleHooker : IHooker {
                         unregisterLayoutListener(activity)
                         SelectedViewHighlight.clearIfActivity(activity)
                         RedFrameOverlay.detachIfActivity(activity)
+                        lastPreDrawReplayAt.remove(activity)
                     }.onFailure {
                         GvLog.e(TAG, "onDestroy hook failed", it)
                     }
@@ -138,6 +157,12 @@ class ActivityLifecycleHooker : IHooker {
         if (!preDrawListeners.containsKey(activity)) {
             var skippedConsecutive = 0
             val preDraw = ViewTreeObserver.OnPreDrawListener {
+                val now = SystemClock.uptimeMillis()
+                val last = lastPreDrawReplayAt[activity] ?: 0L
+                if (now - last < replayIntervalMs()) {
+                    return@OnPreDrawListener true
+                }
+                lastPreDrawReplayAt[activity] = now
                 val hidVisible = runCatching { replay(activity, captureThumbs = false) }
                     .onFailure { GvLog.e(TAG, "preDraw replay failed", it) }
                     .getOrDefault(false)
