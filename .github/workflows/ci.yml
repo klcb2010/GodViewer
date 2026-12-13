@@ -119,14 +119,8 @@ jobs:
           set -euo pipefail
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
           echo "build-tools: $BT"
-          # secrets 里可能带 data URI 前缀 / 换行 / 空格 / 引号 / 缺 padding，清洗后再解码
-          KS_CLEAN="$(printf '%s' "${KS_B64#data:*,}" | tr -d '[:space:]' | tr -d "\"'")"
-          case $(( ${#KS_CLEAN} % 4 )) in
-            2) KS_CLEAN="${KS_CLEAN}==" ;;
-            3) KS_CLEAN="${KS_CLEAN}=" ;;
-          esac
-          printf '%s' "$KS_CLEAN" | base64 -d -i > "$RUNNER_TEMP/release.jks"
-          head -c 4 "$RUNNER_TEMP/release.jks" | xxd | head -1 || true
+          # secrets 里可能带 data URI 前缀 / 换行 / 引号 / 非法字符，统一用 python 宽容解码
+          python3 -c "import base64,os,re;raw=os.environ['KS_B64'];bad=len(re.findall(r'[^A-Za-z0-9+/=\s,]',raw));s=re.sub(r'[^A-Za-z0-9+/=]','',raw);s+='='*(-len(s)%4);d=base64.b64decode(s);print('secret len',len(raw),'bad chars',bad,'-> keystore bytes',len(d),'head',d[:8].hex());open(os.path.join(os.environ['RUNNER_TEMP'],'release.jks'),'wb').write(d)"
           ls -l "$RUNNER_TEMP/release.jks"
           APK="$(ls dist/*.apk | head -1)"
           KEYPASS="${KS_KEY_PASS:-$KS_STORE_PASS}"
