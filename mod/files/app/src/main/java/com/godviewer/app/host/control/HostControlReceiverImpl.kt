@@ -133,7 +133,11 @@ open class HostControlReceiverImpl : BroadcastReceiver() {
                 // 分不清后台被拉起的瞬时 Activity）不覆盖真实上报。
                 val freshReport = target != null &&
                     System.currentTimeMillis() - target.updatedAt < 8_000L
-                val actual = if (freshReport) null else ForegroundProbe.currentPackage(app)
+                val scope = com.godviewer.app.host.service.LspService.scope()
+                val probed = if (freshReport) null else ForegroundProbe.currentPackage(app)
+                // 只认 LSPosed 作用域里的应用（作用域未知时才放行），避免把 Firefox
+                // 这类不在作用域里的应用当成目标
+                val actual = probed?.takeIf { scope.isEmpty() || it in scope }
                 if (actual != null && actual != target?.packageName) {
                     if (actual == BuildConfig.PACKAGE_NAME) {
                         // 用户在本体界面点的通知按钮：不切换目标
