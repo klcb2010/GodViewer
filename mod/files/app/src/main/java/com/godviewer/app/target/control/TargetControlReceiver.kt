@@ -78,7 +78,7 @@ object TargetControlReceiver {
                             GvLog.i(TAG, "enable edit ignored: not foreground pkg=" + appRef?.packageName)
                             return
                         }
-                        GvLog.i(TAG, "[GV-EDIT-DIAG] target.enableEdit explicit=" + hasValue +
+                        GvLog.diag(TAG, "[GV-EDIT-DIAG] target.enableEdit explicit=" + hasValue +
                             " value=" + target + " current=" + EditMode.isEnabled() + " -> setEnabled")
                         GvLog.i(TAG, "enable edit received value=$target explicit=$hasValue")
                         // setEnabled 内部会 refreshActivity / unwrap 或 wrap（幂等）
