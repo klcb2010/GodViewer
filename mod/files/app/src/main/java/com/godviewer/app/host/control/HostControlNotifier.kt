@@ -90,6 +90,8 @@ object HostControlNotifier {
 
             val builder = NotificationCompat.Builder(app, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_godviewer)
+                // 通知列表里的大图标用应用图标（彩色），状态栏小图标仍是单色剪影
+                .setLargeIcon(notificationLargeIcon(app))
                 .setContentTitle(app.getString(R.string.host_control_notification_title))
                 .setContentText(contentText)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
@@ -155,4 +157,17 @@ object HostControlNotifier {
         }
         manager.createNotificationChannel(channel)
     }
+
+    /** 把应用图标渲染成 Bitmap（自适应图标也能取到，用于通知的 largeIcon） */
+    internal fun notificationLargeIcon(context: android.content.Context): android.graphics.Bitmap? = runCatching {
+        val drawable = context.applicationInfo.loadIcon(context.packageManager)
+            ?: return@runCatching null
+        val size = (context.resources.displayMetrics.density * 72).toInt().coerceAtLeast(96)
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        bmp
+    }.getOrNull()
+
 }

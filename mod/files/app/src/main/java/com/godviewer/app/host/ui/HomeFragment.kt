@@ -80,12 +80,6 @@ class HomeFragment : Fragment() {
         binding.infoDevice.text = buildDeviceLine()
         binding.infoAbi.text = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "—" }
 
-        binding.githubButton.setOnClickListener { openUrl(GITHUB_PAGE_URL) }
-        binding.telegramButton.setOnClickListener { openUrl(TELEGRAM_GROUP_URL) }
-        binding.donateButton.setOnClickListener {
-            startActivity(Intent(requireContext(), DonateActivity::class.java))
-        }
-
         refreshHostNotifySwitch()
         binding.hostNotifySwitch.setOnCheckedChangeListener { _, checked ->
             if (suppressNotifyCallback) return@setOnCheckedChangeListener
