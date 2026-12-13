@@ -1,6 +1,5 @@
 package com.godviewer.app.target.edit
 
-import android.app.Activity
 import android.app.Application
 import com.godviewer.app.shared.GvLog
 import com.godviewer.app.shared.control.HostControlBridge
@@ -11,17 +10,10 @@ import com.godviewer.app.target.hook.hookers.ActivityLifecycleHooker
 /**
  * 编辑模式开关（只运行在被注入的目标进程内）。
  *
- * **每次启动默认关闭。** 仅宿主控制通知（或目标侧弹窗）触发后进入编辑。
+ * **每次启动默认关闭。** 仅通知栏「开启」后进入编辑；弹窗「退出编辑模式」关闭。
  *
  * 未开启时模块不得改写目标触摸 / clickable / ListenerInfo
  * （仅勾选 LSPosed 作用域也应可正常使用地图等应用）。
- *
- * 开关语义：
- * - [toggle]：目标端按自己的真实状态翻转（宿主按钮/通知点击走这里，
- *   避免宿主缓存状态过期导致「点了没反应」）；
- * - [setEnabled]：明确设置，且**幂等**——状态没变化时也会重挂 hook、刷新所有存活
- *   Activity、重画红框，用于 Activity 重建 / hook 丢失 / 连续点击同一按钮的场景；
- * - 总开关 [ModuleGate] 关闭时拒绝重新进入编辑模式。
  */
 object EditMode {
 
@@ -37,59 +29,40 @@ object EditMode {
 
     fun isEnabled(): Boolean = enabled
 
-    /**
-     * 翻转编辑模式，返回翻转后的状态。
-     * 目标进程内的真实状态是唯一权威，宿主侧缓存只用于展示。
-     */
-    fun toggle(): Boolean {
-        runCatching { setEnabled(!enabled) }
-            .onFailure { GvLog.e(TAG, "toggle failed", it) }
-        return enabled
-    }
-
     fun setEnabled(value: Boolean) {
         runCatching {
-            if (value && !ModuleGate.isEnabled()) {
-                GvLog.d(TAG, "ignore enable: module disabled")
-                return
-            }
             val changed = enabled != value
             enabled = value
-
-            if (value) {
-                if (changed) {
-                    GvLog.i(TAG, "edit mode -> true pkg=${app?.packageName}")
+            if (!changed && value) {
+                // 状态已开但界面可能已重建/hook 丢失：重新安装并包装当前 Activity
+                GvLog.d(TAG, "re-enable refresh (already on) pkg=${app?.packageName}")
+                runCatching {
+                    EditModeTouchInterceptor.refreshActivity(
+                        activity = ActivityLifecycleHooker.resumedActivity(),
+                        forceClickable = true,
+                    )
+                }.onFailure { GvLog.e(TAG, "re-enable refresh failed", it) }
+            }
+            if (changed) {
+                GvLog.i(TAG, "edit mode -> $value pkg=${app?.packageName}")
+                if (value) {
                     // 首次开启才安装 dispatchTouchEvent / setOnClickListener / Popup hook
                     runCatching { EditModeTouchInterceptor.installIfNeeded() }
                         .onFailure { GvLog.e(TAG, "install edit hooks failed", it) }
                 } else {
-                    // 状态已开但界面可能已重建/hook 丢失：重新安装并包装当前 Activity
-                    GvLog.d(TAG, "re-enable refresh (already on) pkg=${app?.packageName}")
+                    // 退出编辑：去掉选中蓝框，避免残留在目标界面
+                    runCatching { SelectedViewHighlight.clear() }
                 }
-            } else {
-                if (changed) GvLog.i(TAG, "edit mode -> false pkg=${app?.packageName}")
-                // 退出编辑：去掉选中高亮、红框布局与精准定位条，避免残留在目标界面
-                runCatching { RedFrameOverlay.detach() }
-                    .onFailure { GvLog.e(TAG, "detach red frame failed", it) }
-                runCatching { ViewPickBar.hide() }
-                    .onFailure { GvLog.e(TAG, "hide pick bar failed", it) }
-                runCatching { SelectedViewHighlight.clear() }
-                    .onFailure { GvLog.e(TAG, "clear highlight failed", it) }
+                runCatching {
+                    EditModeTouchInterceptor.refreshActivity(
+                        activity = ActivityLifecycleHooker.resumedActivity(),
+                        forceClickable = value,
+                    )
+                }.onFailure { GvLog.e(TAG, "refreshActivity failed", it) }
+                // Flutter 语义树随编辑开关（有 flutter 规则时退出编辑仍保持开启）
+                runCatching { FlutterBridge.onEditModeChanged(value) }
+                    .onFailure { GvLog.e(TAG, "flutter onEditModeChanged failed", it) }
             }
-
-            // 关键：刷新所有存活 Activity（只刷 resumed 时，弹窗/多窗口场景会「点了没反应」）
-            val activities = refreshAllActivities(value)
-
-            if (value) {
-                val anchor = ActivityLifecycleHooker.resumedActivity() ?: activities.firstOrNull()
-                runCatching { RedFrameOverlay.attach(anchor) }
-                    .onFailure { GvLog.e(TAG, "attach red frame failed", it) }
-            }
-
-            // Flutter 语义树随编辑开关（有 flutter 规则时退出编辑仍保持开启）
-            runCatching { FlutterBridge.onEditModeChanged(value) }
-                .onFailure { GvLog.e(TAG, "flutter onEditModeChanged failed", it) }
-
             app?.let { a ->
                 runCatching { EditModeNotification.refresh(a) }
                 runCatching {
@@ -111,30 +84,6 @@ object EditMode {
         }.onFailure {
             GvLog.e(TAG, "setEnabled($value) failed", it)
         }
-    }
-
-    /**
-     * 把编辑状态同步到所有存活 Activity：编辑关时解包 click wrapper，
-     * 编辑开时重新包装并刷新高亮。返回本次处理过的 Activity 列表。
-     */
-    private fun refreshAllActivities(editOn: Boolean): List<Activity> {
-        val activities = runCatching {
-            val live = ActivityLifecycleHooker.liveActivities().toList()
-            val resumed = ActivityLifecycleHooker.resumedActivity()
-            if (resumed != null && live.none { it === resumed }) live + resumed else live
-        }.getOrDefault(emptyList())
-        if (activities.isEmpty()) {
-            GvLog.w(TAG, "no live activity to refresh (edit=$editOn)")
-            return activities
-        }
-        for (activity in activities) {
-            runCatching {
-                EditModeTouchInterceptor.refreshActivity(activity, forceClickable = editOn)
-            }.onFailure {
-                GvLog.e(TAG, "refreshActivity failed ${activity.javaClass.simpleName}", it)
-            }
-        }
-        return activities
     }
 
     private const val TAG = "EditMode"

@@ -141,7 +141,6 @@
     <string name="edit_mode_on">已开启</string>
     <string name="edit_mode_off">已关闭</string>
     <string name="edit_mode_enable">开启</string>
-    <string name="edit_mode_exit">退出</string>
     <string name="reset">重置规则</string>
     <string name="undo">撤销</string>
     <string name="manage_rules">管理规则</string>
@@ -177,10 +176,6 @@
     <!-- 主页：本体通知开关（入口统一为本体通知） -->
     <string name="home_host_notify_title">本体通知</string>
     <string name="home_host_notify_subtitle">在通知栏显示控件编辑入口</string>
-    <string name="home_module_title">模块总开关</string>
-    <string name="home_module_subtitle">关闭后规则不生效、自动退出编辑、不再显示控制通知</string>
-    <string name="module_enabled_toast">模块已启用</string>
-    <string name="module_disabled_toast">模块已停用</string>
     <string name="home_host_notify_on">已开启本体通知</string>
     <string name="home_host_notify_off">已关闭本体通知</string>
     <string name="home_host_notify_need_permission">显示本体通知需要通知权限，可在系统设置中授予。</string>

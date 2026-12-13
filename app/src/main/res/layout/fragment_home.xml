@@ -381,62 +381,6 @@
             android:background="@drawable/bg_neu_raised"
             android:orientation="vertical">
 
-            <!-- 模块总开关：一键停用全部功能（等价上帝模式总开关） -->
-            <LinearLayout
-                android:id="@+id/moduleEnableRow"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingTop="12dp"
-                android:paddingEnd="16dp"
-                android:paddingBottom="12dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/home_module_title"
-                        android:textColor="@color/home_title_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/home_module_subtitle"
-                        android:textColor="@color/home_subtitle_text"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/moduleEnableSwitch"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:thumb="@drawable/bg_switch_thumb_flat"
-                    android:paddingTop="12dp"
-                    android:paddingBottom="12dp"
-                    android:paddingStart="2dp"
-                    android:paddingEnd="2dp"
-                    app:track="@drawable/bg_switch_track_flat"
-                    app:thumbTint="@null"
-                    app:trackTint="@null"
-                    app:useMaterialThemeColors="false" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/home_neu_divider" />
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

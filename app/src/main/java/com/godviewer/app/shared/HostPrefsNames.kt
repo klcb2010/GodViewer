@@ -16,13 +16,6 @@ object HostPrefsNames {
     const val KEY_HOST_NOTIFY_ENABLED = "host_notify_enabled"
 
     /**
-     * 首页「模块总开关」（默认开启）：关闭后目标端退出编辑模式、停止规则回放、不再发布
-     * 本体控制通知；相当于一键停用模块全部功能，开关状态经 [com.godviewer.app.shared.control.HostControlBridge]
-     * 广播同步给目标进程（目标进程读不到宿主 prefs）。
-     */
-    const val KEY_MODULE_ENABLED = "module_enabled"
-
-    /**
      * 每应用通知黑名单（StringSet）：其中的包在前台时不显示本体控制通知。
      * 仅在首页开关打开时有意义；由规则管理页的每应用开关维护。
      */
