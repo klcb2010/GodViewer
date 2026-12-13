@@ -119,7 +119,14 @@ jobs:
           set -euo pipefail
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
           echo "build-tools: $BT"
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          # secrets 里可能带 data URI 前缀 / 换行 / 空格 / 引号 / 缺 padding，清洗后再解码
+          KS_CLEAN="$(printf '%s' "${KS_B64#data:*,}" | tr -d '[:space:]' | tr -d "\"'")"
+          case $(( ${#KS_CLEAN} % 4 )) in
+            2) KS_CLEAN="${KS_CLEAN}==" ;;
+            3) KS_CLEAN="${KS_CLEAN}=" ;;
+          esac
+          printf '%s' "$KS_CLEAN" | base64 -d -i > "$RUNNER_TEMP/release.jks"
+          head -c 4 "$RUNNER_TEMP/release.jks" | xxd | head -1 || true
           ls -l "$RUNNER_TEMP/release.jks"
           APK="$(ls dist/*.apk | head -1)"
           KEYPASS="${KS_KEY_PASS:-$KS_STORE_PASS}"
