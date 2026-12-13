@@ -7,6 +7,7 @@ import android.view.ViewTreeObserver
 import com.godviewer.app.shared.GvLog
 import com.godviewer.app.target.dialog.ModuleDialogUi
 import com.godviewer.app.target.edit.EditMode
+import com.godviewer.app.target.edit.EditModeTouchInterceptor
 import com.godviewer.app.target.edit.ModuleGate
 import com.godviewer.app.target.edit.RedFrameOverlay
 import com.godviewer.app.target.edit.SelectedViewHighlight
