@@ -31,11 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       UPSTREAM_URL: https://github.com/tobbytian/GodViewer.git
-      # 固定签名（多命名兜底，取第一个非空的）
-      KS_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 || secrets.SIGNING_KEYSTORE_BASE64 }}
-      KS_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || secrets.KEY_ALIAS || secrets.SIGNING_KEY_ALIAS }}
-      KS_STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD || secrets.STORE_PASSWORD || secrets.SIGNING_STORE_PASSWORD }}
-      KS_KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD || secrets.KEY_PASSWORD || secrets.SIGNING_KEY_PASSWORD }}
+      # 固定签名（本仓库实际使用的四个 secrets，另带旧命名兜底）
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 }}
+      KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS || secrets.KEY_ALIAS }}
+      KS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD || secrets.STORE_PASSWORD }}
+      KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD || secrets.KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -148,8 +148,12 @@ jobs:
           if [ -n "$AAPT2" ]; then "$AAPT2" dump badging "$APK" | head -6; else echo "aapt2 not found"; fi
           echo "== xposed entries"
           unzip -l "$APK" | grep -i "META-INF/xposed" || echo "MISSING xposed entries!"
-          echo "== resources: launcher icons"
+          echo "== resources: launcher / notification icons"
           unzip -l "$APK" | grep -iE "res/.*ic_launcher|res/.*ic_stat" | head -20 || true
+          if [ -n "$AAPT2" ]; then
+            echo "-- aapt2 resource table --"
+            "$AAPT2" dump resources "$APK" 2>/dev/null | grep -A6 -iE "drawable/ic_stat_godviewer" | head -30 || true
+          fi
 
       # ---------- 7. 发布 ----------
       - name: Publish release
