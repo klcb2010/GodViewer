@@ -17,6 +17,7 @@ mod/
 │   ├── set_version.py           # 写入最终版本号
 │   └── version.sh               # 计算版本号：上游 x.y.z + 本地递增小数点
 ├── files.manifest               # 每个被覆盖文件在上游基线时的 sha256（漂移检测）
+├── delete.list                  # 构建时从主树删除的文件（例：旧的 ic_stat_godviewer.xml）
 ├── workflows/ci.yml             # 发布用 workflow（apply.sh 安装到 .github/workflows/）
 └── ci-mirrors.gradle            # Maven 镜像 init script（apply.sh 安装到 .github/）
 ```

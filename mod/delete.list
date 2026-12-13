@@ -1,0 +1,2 @@
+# 构建时从主树删除的文件（主树保持与上游一致，这里只写需要移除的路径）
+app/src/main/res/drawable/ic_stat_godviewer.xml

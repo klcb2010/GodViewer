@@ -26,12 +26,16 @@ concurrency:
   group: godviewer-build
   cancel-in-progress: false
 
-env:
-  UPSTREAM_URL: https://github.com/tobbytian/GodViewer.git
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      UPSTREAM_URL: https://github.com/tobbytian/GodViewer.git
+      # 固定签名（多命名兜底，取第一个非空的）
+      KS_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 || secrets.SIGNING_KEYSTORE_BASE64 }}
+      KS_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || secrets.KEY_ALIAS || secrets.SIGNING_KEY_ALIAS }}
+      KS_STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD || secrets.STORE_PASSWORD || secrets.SIGNING_STORE_PASSWORD }}
+      KS_KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD || secrets.KEY_PASSWORD || secrets.SIGNING_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -98,7 +102,7 @@ jobs:
         run: chmod +x gradlew
 
       # ---------- 5. 构建 ----------
-      - name: Build debug apk
+      - name: Build apk
         run: ./gradlew -I .github/ci-mirrors.gradle :app:assembleDebug --stacktrace
 
       - name: Collect apk
@@ -108,6 +112,34 @@ jobs:
           cp "$APK" "dist/GodViewer-${{ steps.ver.outputs.version }}.apk"
           ls -l dist
 
+      # ---------- 6. 固定签名（apksigner 重签；未配置 secrets 时退回 debug 签名） ----------
+      - name: Sign with release keystore
+        if: env.KS_B64 != ''
+        run: |
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          echo "build-tools: $BT"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ls -l "$RUNNER_TEMP/release.jks"
+          APK="$(ls dist/*.apk | head -1)"
+          KEYPASS="${KS_KEY_PASS:-$KS_STORE_PASS}"
+          "$BT/apksigner" sign \
+            --ks "$RUNNER_TEMP/release.jks" \
+            --ks-key-alias "$KS_ALIAS" \
+            --ks-pass "pass:$KS_STORE_PASS" \
+            --key-pass "pass:$KEYPASS" \
+            --min-sdk-version 23 \
+            --out "dist/signed.apk" "$APK"
+          mv "dist/signed.apk" "$APK"
+          echo "== 签名校验 =="
+          "$BT/apksigner" verify --print-certs "$APK" | head -12
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Warn when unsigned
+        if: env.KS_B64 == ''
+        run: |
+          echo "::warning::未检测到 keystore secrets（RELEASE_KEYSTORE_BASE64 / KEYSTORE_BASE64），产物为 debug 签名"
+
       - name: Inspect apk
         run: |
           APK="$(ls dist/*.apk | head -1)"
@@ -116,12 +148,10 @@ jobs:
           if [ -n "$AAPT2" ]; then "$AAPT2" dump badging "$APK" | head -6; else echo "aapt2 not found"; fi
           echo "== xposed entries"
           unzip -l "$APK" | grep -i "META-INF/xposed" || echo "MISSING xposed entries!"
-          echo "== java_init.list"
-          unzip -p "$APK" META-INF/xposed/java_init.list || true
-          echo "== pickbar/pickbar resources"
-          unzip -l "$APK" | grep -ci "pickbar" || true
+          echo "== resources: launcher icons"
+          unzip -l "$APK" | grep -iE "res/.*ic_launcher|res/.*ic_stat" | head -20 || true
 
-      # ---------- 6. 发布 ----------
+      # ---------- 7. 发布 ----------
       - name: Publish release
         if: github.event_name != 'workflow_dispatch' || inputs.mode == 'release'
         uses: softprops/action-gh-release@v2
@@ -130,18 +160,21 @@ jobs:
           name: v${{ steps.ver.outputs.version }}
           make_latest: true
           body: |
-            **v${{ steps.ver.outputs.version }}**（debug 签名，可直接安装）
+            **v${{ steps.ver.outputs.version }}**
 
             - 上游基线：tobbytian/GodViewer `${{ steps.ver.outputs.upstream }}`
-            - 本地构建序号：第 ${{ steps.ver.outputs.serial }} 次（版本号小数点后一位）
+            - 本地构建序号：第 ${{ steps.ver.outputs.serial }} 次
             - versionCode：`${{ steps.ver.outputs.code }}`
             - 构建提交：`${{ github.sha }}`
+            - 签名：固定 release keystore（未配置 secrets 时为 debug 签名，见 Actions 日志）
 
-            本仓库主树与上游一致，本地定制全部由 `mod/` 在构建时注入：
-            编辑模式开关翻转语义、红框布局视图、模块总开关、上帝模式同款右侧精准定位条。
+            > 若之前装的是 debug 签名版本，换固定签名后需先卸载一次再安装。
+
+            本仓库主树与上游一致，本地定制全部由 `mod/` 构建时注入：
+            编辑模式开关翻转语义、红框布局视图、模块总开关、上帝模式同款右侧精准定位条、APP 图标。
           files: dist/*.apk
 
-      # ---------- 7. 把上游同步结果推回（GITHUB_TOKEN 触发的 push 不会再触发 workflow） ----------
+      # ---------- 8. 把上游同步结果推回（GITHUB_TOKEN 触发的 push 不会再触发 workflow） ----------
       - name: Push upstream sync
         if: github.event_name == 'schedule' && steps.sync.outputs.synced == 'true'
         continue-on-error: true

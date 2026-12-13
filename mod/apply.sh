@@ -51,6 +51,14 @@ while IFS= read -r -d '' f; do
 done < <(find "$MOD_DIR/files" -type f -print0)
 log "overlaid $count files from mod/files"
 
+# --- 1.5 删除清单（主树保持上游原样，只在构建时移除冲突资源） ---
+if [ -f "$MOD_DIR/delete.list" ]; then
+  while IFS= read -r line; do
+    case "$line" in ''|'#'*) continue;; esac
+    if [ -e "$line" ]; then rm -f "$line" && log "removed $line"; fi
+  done < "$MOD_DIR/delete.list"
+fi
+
 # --- 2. 安装 workflow 与 Maven 镜像 init script ---
 mkdir -p .github/workflows
 cp "$MOD_DIR/workflows/ci.yml" .github/workflows/ci.yml
