@@ -173,8 +173,6 @@ object HostControlBridge {
         runCatching {
             val intent = Intent(action).apply {
                 component = ComponentName(BuildConfig.PACKAGE_NAME, HOST_RECEIVER)
-                // ROM 对后台广播的拦截较严，显式组件 + 该 flag 能明显提高送达率
-                addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND)
                 putExtra(EXTRA_PACKAGE, packageName)
                 putExtra(EXTRA_TOKEN, CONTROL_TOKEN)
                 configure()
