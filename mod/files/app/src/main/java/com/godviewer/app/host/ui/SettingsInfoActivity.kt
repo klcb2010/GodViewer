@@ -9,7 +9,9 @@ import androidx.appcompat.app.AlertDialog
 import com.godviewer.app.R
 import com.godviewer.app.databinding.ActivitySettingsInfoBinding
 import com.godviewer.app.host.control.ForegroundProbe
+import com.godviewer.app.host.control.PendingCommandStore
 import com.godviewer.app.host.diag.HostDiag
+import com.godviewer.app.host.mirror.RuleMirrorStore
 import com.godviewer.app.host.prefs.HostPrefs
 import com.godviewer.app.shared.control.HostControlBridge
 
@@ -49,6 +51,8 @@ class SettingsInfoActivity : HostActivity() {
                     }
             }
         }
+
+        binding.reapplyRulesRow.setOnClickListener { reapplyRulesToTargets() }
 
         binding.userAgreementRow.setOnClickListener {
             startActivity(
@@ -97,6 +101,45 @@ class SettingsInfoActivity : HostActivity() {
                 R.string.settings_usage_access_subtitle
             },
         )
+    }
+
+    /**
+     * 把本机镜像里的规则重新写回各目标应用。
+     *
+     * 规则的真实数据存放在各目标应用自己的私有目录，本机只是只读镜像；
+     * 从备份恢复本应用后镜像回来了、目标应用里却没有规则，表现为「规则列表有、
+     * 屏蔽不生效」。这里按镜像逐应用下发（upsert，不删目标端已有规则）。
+     */
+    private fun reapplyRulesToTargets() {
+        val pkgs = runCatching { RuleMirrorStore.listPackages(this) }.getOrDefault(emptyList())
+        var apps = 0
+        var rules = 0
+        for (p in pkgs) {
+            val viewRules = runCatching { RuleMirrorStore.loadRules(this, p.packageName) }
+                .getOrDefault(emptyList())
+            val dialogRules = runCatching { RuleMirrorStore.loadDialogRules(this, p.packageName) }
+                .getOrDefault(emptyList())
+            if (viewRules.isEmpty() && dialogRules.isEmpty()) continue
+            val ok = runCatching {
+                PendingCommandStore.submitImport(
+                    this,
+                    p.packageName,
+                    viewRules,
+                    dialogRules,
+                    overwrite = false,
+                )
+            }.getOrDefault(false)
+            if (ok) {
+                apps++
+                rules += viewRules.size + dialogRules.size
+            }
+        }
+        val msg = if (apps == 0) {
+            getString(R.string.settings_reapply_rules_empty)
+        } else {
+            getString(R.string.settings_reapply_rules_done, rules, apps)
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
 
     /** 把诊断日志开关下发给当前目标 + 最近上报过的目标（目标进程读不到宿主 prefs） */
