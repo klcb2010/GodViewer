@@ -108,4 +108,4 @@ bash mod/apply.sh          # 注入 mod/files 里的定制
 ## 致谢
 
 - 上游：[tobbytian/GodViewer](https://github.com/tobbytian/GodViewer)（作者 hhvvg / tobbytian）
-- 定位条版式与图标来源：[Xposed-GodMode](https://github.com/klcb2010/Xposed-GodMode)
+- 定位条版式与图标来源：[Xposed-GodMode](https://github.com/kaisar945/Xposed-GodMode)
