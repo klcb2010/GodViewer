@@ -247,9 +247,26 @@ class ActivityLifecycleHooker : IHooker {
             ?: return false
         val rules = runCatching { ViewRuleManager.rulesForActivity(activityClass) }
             .getOrDefault(emptyList())
-        if (rules.isEmpty()) return false
+        val pkgName = runCatching { activity.packageName }.getOrNull().orEmpty()
+        if (rules.isEmpty()) {
+            // 「规则都保存了但重进不生效」的第一嫌疑点：规则绑定的 Activity 类名
+            // 和现在跑的不是同一个（比如应用有多个主界面）
+            if (captureThumbs) {
+                val samePkg = runCatching {
+                    ViewRuleManager.allRules().count { it.packageName == pkgName }
+                }.getOrDefault(0)
+                if (samePkg > 0) {
+                    GvLog.w(
+                        TAG,
+                        "replay act=$activityClass has NO rules (samePkg=$samePkg) -> class mismatch?",
+                    )
+                }
+            }
+            return false
+        }
         var applied = 0
         var hidVisible = false
+        val missed = ArrayList<String>()
         for (rule in rules) {
             // repeatable（列表项）规则由尾部对账统一处理，独立窗口规则由 ViewRuleWindows 重放
             if (rule.repeatable || rule.windowKey != null) continue
@@ -260,6 +277,8 @@ class ActivityLifecycleHooker : IHooker {
                     // 布局监听每帧都会跑：仅 Activity 恢复路径记 miss，避免刷屏。
                     // "重启后规则没生效"的第一嫌疑点就在这条日志里（reason 为诊断码）
                     if (captureThumbs) {
+                        missed += rule.viewClass.substringAfterLast('.') +
+                            "#" + rule.depth.joinToString(".") + ":" + attempt.reason
                         GvLog.d(
                             TAG,
                             "replay miss view key=${rule.key()} activity=$activityClass " +
@@ -284,7 +303,16 @@ class ActivityLifecycleHooker : IHooker {
             }
         }
         if (captureThumbs) {
-            GvLog.d(TAG, "replay done activity=$activityClass applied=$applied/${rules.size}")
+            val samePkg = runCatching {
+                ViewRuleManager.allRules().count { it.packageName == pkgName }
+            }.getOrDefault(rules.size)
+            GvLog.i(
+                TAG,
+                "replay act=$activityClass rules=${rules.size} " +
+                    "repeatable=${rules.count { it.repeatable }} samePkg=$samePkg " +
+                    "applied=$applied missed=${missed.size}" +
+                    (if (missed.isEmpty()) "" else " miss=[" + missed.take(8).joinToString(";") + "]"),
+            )
         }
         // repeatable（列表项）规则布局期对账：应用新命中的同类项、还原失效项。
         // 无 repeatable 规则时其内部直接返回，逐帧零开销。
