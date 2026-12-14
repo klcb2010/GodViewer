@@ -294,6 +294,33 @@ private fun findUniqueByTail(root: ViewGroup, suffix: List<Int>, viewClass: Stri
     return if (count == 1) found else null
 }
 
+/**
+ * 尺寸兜底：既没有文字也没有资源名的图标类规则（直播/发布/底部图标等），
+ * depth 漂移后只能靠「类名 + 原始宽高」在全树里找唯一候选。
+ * 多个候选说明没有区分度，直接放弃。
+ */
+private fun findUniqueBySize(root: ViewGroup, viewClass: String, w: Int, h: Int): View? {
+    if (w <= 0 || h <= 0) return null
+    var found: View? = null
+    var count = 0
+    fun walk(v: View) {
+        if (count > 1) return
+        if (v.javaClass.name == viewClass && v.isShown && v.width == w && v.height == h) {
+            count++
+            found = v
+        }
+        if (v is ViewGroup) {
+            var i = 0
+            while (i < v.childCount) {
+                walk(v.getChildAt(i))
+                i++
+            }
+        }
+    }
+    walk(root)
+    return if (count == 1) found else null
+}
+
 fun findViewBestMatchAttempt(activity: Activity, rule: ViewRule): MatchAttempt {
     if (rule.windowKey != null) return MatchAttempt.miss(MatchMiss.NO_LOCATOR)
     val strict = versionCode(activity) == rule.matchVersionCode
@@ -345,6 +372,23 @@ fun findViewBestMatchAttempt(activity: Activity, rule: ViewRule): MatchAttempt {
             }
         }
         return MatchAttempt.miss(MatchMiss.TEXT_MISS)
+    }
+    // 4) 尺寸兜底（仅无文字、无资源名的图标类规则）
+    if (rule.text.isNullOrEmpty() && ruleName.isNullOrEmpty()) {
+        runCatching {
+            val decor = activity.window?.decorView as? ViewGroup
+            if (decor != null) {
+                findUniqueBySize(decor, rule.viewClass, rule.original.width, rule.original.height)
+                    ?.let { view ->
+                        GvLog.d(
+                            "Rule",
+                            "size hit key=" + rule.key() + " size=" + rule.original.width +
+                                "x" + rule.original.height,
+                        )
+                        return MatchAttempt.hit(view)
+                    }
+            }
+        }
     }
     return MatchAttempt.miss(if (rule.depth.isEmpty()) MatchMiss.NO_LOCATOR else MatchMiss.DEPTH_PATH_MISSING)
 }
