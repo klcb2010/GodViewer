@@ -356,6 +356,6 @@
     <string name="settings_usage_access_failed">无法打开使用情况访问设置</string>
     <string name="settings_reapply_rules_title">重新下发规则到应用</string>
     <string name="settings_reapply_rules_subtitle">规则的真实数据保存在各目标应用内。从备份恢复本应用后，点这里把镜像中的规则重新写回各应用。</string>
-    <string name="settings_reapply_rules_done">已下发 %1$d 条规则到 %2$d 个应用，打开对应应用即生效</string>
+    <string name="settings_reapply_rules_done">已加入下发队列：%1$d 条规则 / %2$d 个应用，打开对应应用即生效</string>
     <string name="settings_reapply_rules_empty">没有可下发的规则</string>
 </resources>

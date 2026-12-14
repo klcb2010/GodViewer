@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import com.godviewer.app.BuildConfig
 import com.godviewer.app.host.entry.EntryControlUi
+import com.godviewer.app.host.mirror.RuleReapply
 import com.godviewer.app.host.prefs.HostPrefs
 import com.godviewer.app.host.service.LspService
 import com.godviewer.app.shared.AppLanguage
@@ -34,5 +35,12 @@ class GodViewerApp : Application() {
         EntryControlUi.refresh(this)
         // 直读 LSPosed 的模块启用状态（service 绑定 → 首页「已激活」）
         LspService.register()
+        // 懒人方案：规则本体在各目标应用里，本机只有镜像。用备份工具恢复本应用后
+        // 镜像有规则、目标应用里没有，这里启动时自动把镜像规则入队下发 ——
+        // 用户只要正常打开目标应用就会生效，不用手动点任何按钮。
+        Thread {
+            runCatching { RuleReapply.queueAll(this) }
+                .onFailure { GvLog.w("Host", "auto reapply rules failed", it) }
+        }.start()
     }
 }

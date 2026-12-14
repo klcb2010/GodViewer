@@ -11,7 +11,7 @@ import com.godviewer.app.databinding.ActivitySettingsInfoBinding
 import com.godviewer.app.host.control.ForegroundProbe
 import com.godviewer.app.host.control.PendingCommandStore
 import com.godviewer.app.host.diag.HostDiag
-import com.godviewer.app.host.mirror.RuleMirrorStore
+import com.godviewer.app.host.mirror.RuleReapply
 import com.godviewer.app.host.prefs.HostPrefs
 import com.godviewer.app.shared.control.HostControlBridge
 
@@ -111,29 +111,7 @@ class SettingsInfoActivity : HostActivity() {
      * 屏蔽不生效」。这里按镜像逐应用下发（upsert，不删目标端已有规则）。
      */
     private fun reapplyRulesToTargets() {
-        val pkgs = runCatching { RuleMirrorStore.listPackages(this) }.getOrDefault(emptyList())
-        var apps = 0
-        var rules = 0
-        for (p in pkgs) {
-            val viewRules = runCatching { RuleMirrorStore.loadRules(this, p.packageName) }
-                .getOrDefault(emptyList())
-            val dialogRules = runCatching { RuleMirrorStore.loadDialogRules(this, p.packageName) }
-                .getOrDefault(emptyList())
-            if (viewRules.isEmpty() && dialogRules.isEmpty()) continue
-            val ok = runCatching {
-                PendingCommandStore.submitImport(
-                    this,
-                    p.packageName,
-                    viewRules,
-                    dialogRules,
-                    overwrite = false,
-                )
-            }.getOrDefault(false)
-            if (ok) {
-                apps++
-                rules += viewRules.size + dialogRules.size
-            }
-        }
+        val (apps, rules) = runCatching { RuleReapply.queueAll(this) }.getOrDefault(0 to 0)
         val msg = if (apps == 0) {
             getString(R.string.settings_reapply_rules_empty)
         } else {
