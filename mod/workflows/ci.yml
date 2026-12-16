@@ -202,7 +202,7 @@ jobs:
 
       # ---------- 7. 发布 ----------
       - name: Publish release
-        if: steps.release_check.outputs.should_build == 'true' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || github.event_name == 'schedule')
+        if: steps.release_check.outputs.should_build == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || github.event_name == 'schedule')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
