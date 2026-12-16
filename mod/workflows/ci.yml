@@ -80,9 +80,8 @@ jobs:
 
       # ---------- 1. 定时同步上游（保护 README / mod / .github） ----------
       - name: Sync upstream
-        if: steps.release_check.outputs.should_build == 'true' && github.event_name == 'schedule'
         id: sync
-        if: github.event_name == 'schedule'
+        if: steps.release_check.outputs.should_build == 'true' && github.event_name == 'schedule'
         run: bash mod/sync_upstream.sh
 
       # ---------- 2. 注入本地定制 ----------
@@ -158,7 +157,7 @@ jobs:
 
       # ---------- 6. 固定签名（apksigner 重签；未配置 secrets 时退回 debug 签名） ----------
       - name: Sign with release keystore
-        if: env.KS_B64 != ''
+        if: steps.release_check.outputs.should_build == 'true' && env.KS_B64 != ''
         run: |
           set -euo pipefail
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
@@ -181,7 +180,7 @@ jobs:
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Warn when unsigned
-        if: env.KS_B64 == ''
+        if: steps.release_check.outputs.should_build == 'true' && env.KS_B64 == ''
         run: |
           echo "::warning::未检测到 keystore secrets（RELEASE_KEYSTORE_BASE64 / KEYSTORE_BASE64），产物为 debug 签名"
 
