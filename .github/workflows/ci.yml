@@ -43,14 +43,8 @@ jobs:
           fetch-depth: 0            # 版本号靠 git tag 推断，必须带 tag 与共同祖先
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      # ---------- 1. 定时同步上游（保护 README / mod / .github） ----------
-      - name: Sync upstream
-        id: sync
-        if: github.event_name == 'schedule'
-        run: bash mod/sync_upstream.sh
-
-      # ---------- 1.5. 构建门禁 ----------
-      # push / 手动触发直接构建；定时任务仅在上游出现新的正式 Release 时构建。
+      # ---------- 1. 构建门禁 ----------
+      # push / 手动触发直接构建；定时任务仅在上游出现新的正式 Release 时才同步并构建。
       # 通过本仓库已发布的 v<上游版本>.<序号> 标签判断该上游版本是否处理过。
       - name: Check whether build is needed
         id: gate
@@ -85,6 +79,12 @@ jobs:
             echo "发现尚未构建的上游 Release，开始构建"
             echo "should_build=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # ---------- 2. 仅在上游发布新版本时同步（保护 README / mod / .github） ----------
+      - name: Sync upstream
+        id: sync
+        if: github.event_name == 'schedule' && steps.gate.outputs.should_build == 'true'
+        run: bash mod/sync_upstream.sh
 
       # ---------- 2. 注入本地定制 ----------
       - name: Apply mod
