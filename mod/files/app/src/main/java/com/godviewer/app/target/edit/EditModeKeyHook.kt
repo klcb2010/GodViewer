@@ -24,6 +24,14 @@ object EditModeKeyHook {
     private const val TAG = "EditKey"
     private const val DOUBLE_TAP_MS = 600L
 
+    /**
+     * 音量键手势总开关。
+     *
+     * 已按用户要求关闭（双击音量下切编辑模式 / 双击音量上切诊断日志都容易误触）。
+     * 置回 true 即可恢复，代码保留。
+     */
+    private const val ENABLED = false
+
     @Volatile
     private var installed = false
 
@@ -34,6 +42,7 @@ object EditModeKeyHook {
     private var lastUpAt = 0L
 
     fun installIfNeeded() {
+        if (!ENABLED) return
         if (installed) return
         val handle = GvHook.findAndHookMethod(
             Activity::class.java,

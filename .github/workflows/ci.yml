@@ -16,8 +16,10 @@ on:
         type: choice
         options: [release, build]
         default: release
-  schedule:
-    - cron: '0 20 * * *'
+  # 定时同步上游已按用户要求关闭（2026-12-22）：
+  # 需要时手动对照上游即可，必要时临时把下面两行放回去。
+  # schedule:
+  #   - cron: '0 20 * * *'
 
 permissions:
   contents: write
@@ -43,62 +45,23 @@ jobs:
           fetch-depth: 0            # 版本号靠 git tag 推断，必须带 tag 与共同祖先
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      # ---------- 1. 构建门禁 ----------
-      # push / 手动触发直接构建；定时任务仅在上游出现新的正式 Release 时才同步并构建。
-      # 通过本仓库已发布的 v<上游版本>.<序号> 标签判断该上游版本是否处理过。
-      - name: Check whether build is needed
-        id: gate
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" != "schedule" ]; then
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
-            echo "本地提交或手动触发，允许构建"
-            exit 0
-          fi
-
-          if ! RELEASE_JSON="$(curl -fsSL --retry 3 --retry-delay 2 https://api.github.com/repos/tobbytian/GodViewer/releases/latest)"; then
-            echo "::warning::无法读取上游最新 Release，本次跳过构建"
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          RELEASE_TAG="$(printf '%s' "$RELEASE_JSON" | jq -r '.tag_name // empty')"
-          UPSTREAM_VERSION="${RELEASE_TAG#v}"
-          if [ -z "$UPSTREAM_VERSION" ]; then
-            echo "上游尚无正式 Release，本次只检查同步，不构建"
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "上游最新 Release: $RELEASE_TAG"
-          if git tag --list "v${UPSTREAM_VERSION}.[0-9]*" | grep -q .; then
-            echo "该上游版本已构建过，本次跳过"
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "发现尚未构建的上游 Release，开始构建"
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # ---------- 2. 仅在上游发布新版本时同步（保护 README / mod / .github） ----------
+      # ---------- 1. 定时同步上游（保护 README / mod / .github） ----------
+      # 上游自动同步已关闭（2026-12-22）；需要时手动跑 bash mod/sync_upstream.sh
       - name: Sync upstream
         id: sync
-        if: github.event_name == 'schedule' && steps.gate.outputs.should_build == 'true'
+        if: false
         run: bash mod/sync_upstream.sh
 
       # ---------- 2. 注入本地定制 ----------
       - name: Apply mod
-        if: steps.gate.outputs.should_build == 'true'
         run: bash mod/apply.sh
 
       # ---------- 3. 版本号：上游 x.y.z + 本地递减小数点 ----------
       - name: Compute version
-        if: steps.gate.outputs.should_build == 'true'
         id: ver
         run: bash mod/patch/version.sh
 
       - name: Inject version
-        if: steps.gate.outputs.should_build == 'true'
         run: |
           python3 mod/patch/set_version.py app/build.gradle \
             "${{ steps.ver.outputs.version }}" "${{ steps.ver.outputs.code }}"
@@ -106,7 +69,6 @@ jobs:
 
       # ---------- 4. 构建环境 ----------
       - name: Set up JDK 17
-        if: steps.gate.outputs.should_build == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -114,7 +76,6 @@ jobs:
           cache: gradle
 
       - name: Ensure Android SDK platform 37
-        if: steps.gate.outputs.should_build == 'true'
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "SDK=$SDK"
@@ -141,16 +102,13 @@ jobs:
           ls -l "$SUP/annotations.jar"
 
       - name: Grant execute permission for gradlew
-        if: steps.gate.outputs.should_build == 'true'
         run: chmod +x gradlew
 
       # ---------- 5. 构建 ----------
       - name: Build apk
-        if: steps.gate.outputs.should_build == 'true'
         run: ./gradlew -I .github/ci-mirrors.gradle :app:assembleDebug --stacktrace
 
       - name: Collect apk
-        if: steps.gate.outputs.should_build == 'true'
         run: |
           mkdir -p dist
           APK="$(ls app/build/outputs/apk/debug/*.apk | head -1)"
@@ -159,7 +117,7 @@ jobs:
 
       # ---------- 6. 固定签名（apksigner 重签；未配置 secrets 时退回 debug 签名） ----------
       - name: Sign with release keystore
-        if: steps.gate.outputs.should_build == 'true' && env.KS_B64 != ''
+        if: env.KS_B64 != ''
         run: |
           set -euo pipefail
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
@@ -182,12 +140,11 @@ jobs:
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Warn when unsigned
-        if: steps.gate.outputs.should_build == 'true' && env.KS_B64 == ''
+        if: env.KS_B64 == ''
         run: |
           echo "::warning::未检测到 keystore secrets（RELEASE_KEYSTORE_BASE64 / KEYSTORE_BASE64），产物为 debug 签名"
 
       - name: Inspect apk
-        if: steps.gate.outputs.should_build == 'true'
         run: |
           APK="$(ls dist/*.apk | head -1)"
           echo "== apk: $APK"
@@ -204,7 +161,7 @@ jobs:
 
       # ---------- 7. 发布 ----------
       - name: Publish release
-        if: steps.gate.outputs.should_build == 'true' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release')
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
@@ -227,6 +184,6 @@ jobs:
 
       # ---------- 8. 把上游同步结果推回（GITHUB_TOKEN 触发的 push 不会再触发 workflow） ----------
       - name: Push upstream sync
-        if: always() && github.event_name == 'schedule' && steps.sync.outputs.synced == 'true'
+        if: false
         continue-on-error: true
         run: git push origin HEAD:main

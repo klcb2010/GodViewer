@@ -1,8 +1,8 @@
 name: GodViewer Build
 
 # 触发：
-#   push main：仅构建，不自动发布
-#   定时：仅上游出现新的正式 Release 时同步、构建并发布
+#   push main（改代码/mod 就出包，纯文档改动跳过）
+#   每天 04:00（北京时间）定时同步上游 tobbytian/GodViewer
 #   手动：mode=release 出包并发布，mode=build 只构建
 on:
   push:
@@ -16,8 +16,10 @@ on:
         type: choice
         options: [release, build]
         default: release
-  schedule:
-    - cron: '0 20 * * *'
+  # 定时同步上游已按用户要求关闭（2026-12-22）：
+  # 需要时手动对照上游即可，必要时临时把下面两行放回去。
+  # schedule:
+  #   - cron: '0 20 * * *'
 
 permissions:
   contents: write
@@ -42,61 +44,24 @@ jobs:
         with:
           fetch-depth: 0            # 版本号靠 git tag 推断，必须带 tag 与共同祖先
           token: ${{ secrets.GITHUB_TOKEN }}
- 
-      # ---------- 0. 定时任务必须检测到上游新的正式 Release ----------
-      - name: Check upstream release
-        id: release_check
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name }}" != "schedule" ]; then
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          RELEASE="$(curl -fsSL --retry 3 \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            https://api.github.com/repos/tobbytian/GodViewer/releases/latest)"
-          UP_TAG="$(jq -r '.tag_name // empty' <<< "$RELEASE")"
-          if [ -z "$UP_TAG" ]; then
-            echo "::notice::上游没有正式 Release，本次不构建、不发布"
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # 使用独立标记 tag 记录已经处理过的上游 Release，防止每天重复发布。
-          MARKER="upstream-${UP_TAG//\//-}"
-          if git ls-remote --exit-code origin "refs/tags/$MARKER" >/dev/null 2>&1; then
-            echo "::notice::上游 Release $UP_TAG 已处理，跳过本次构建"
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "检测到新的上游正式 Release：$UP_TAG"
-          echo "upstream_release_tag=$UP_TAG" >> "$GITHUB_OUTPUT"
-          echo "should_build=true" >> "$GITHUB_OUTPUT"
 
       # ---------- 1. 定时同步上游（保护 README / mod / .github） ----------
+      # 上游自动同步已关闭（2026-12-22）；需要时手动跑 bash mod/sync_upstream.sh
       - name: Sync upstream
         id: sync
-        if: steps.release_check.outputs.should_build == 'true' && github.event_name == 'schedule'
+        if: false
         run: bash mod/sync_upstream.sh
 
       # ---------- 2. 注入本地定制 ----------
       - name: Apply mod
-        if: steps.release_check.outputs.should_build == 'true'
         run: bash mod/apply.sh
 
       # ---------- 3. 版本号：上游 x.y.z + 本地递减小数点 ----------
       - name: Compute version
-        if: steps.release_check.outputs.should_build == 'true'
         id: ver
         run: bash mod/patch/version.sh
 
       - name: Inject version
-        if: steps.release_check.outputs.should_build == 'true'
         run: |
           python3 mod/patch/set_version.py app/build.gradle \
             "${{ steps.ver.outputs.version }}" "${{ steps.ver.outputs.code }}"
@@ -104,7 +69,6 @@ jobs:
 
       # ---------- 4. 构建环境 ----------
       - name: Set up JDK 17
-        if: steps.release_check.outputs.should_build == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -112,7 +76,6 @@ jobs:
           cache: gradle
 
       - name: Ensure Android SDK platform 37
-        if: steps.release_check.outputs.should_build == 'true'
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "SDK=$SDK"
@@ -139,16 +102,13 @@ jobs:
           ls -l "$SUP/annotations.jar"
 
       - name: Grant execute permission for gradlew
-        if: steps.release_check.outputs.should_build == 'true'
         run: chmod +x gradlew
 
       # ---------- 5. 构建 ----------
       - name: Build apk
-        if: steps.release_check.outputs.should_build == 'true'
         run: ./gradlew -I .github/ci-mirrors.gradle :app:assembleDebug --stacktrace
 
       - name: Collect apk
-        if: steps.release_check.outputs.should_build == 'true'
         run: |
           mkdir -p dist
           APK="$(ls app/build/outputs/apk/debug/*.apk | head -1)"
@@ -157,7 +117,7 @@ jobs:
 
       # ---------- 6. 固定签名（apksigner 重签；未配置 secrets 时退回 debug 签名） ----------
       - name: Sign with release keystore
-        if: steps.release_check.outputs.should_build == 'true' && env.KS_B64 != ''
+        if: env.KS_B64 != ''
         run: |
           set -euo pipefail
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
@@ -180,12 +140,11 @@ jobs:
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Warn when unsigned
-        if: steps.release_check.outputs.should_build == 'true' && env.KS_B64 == ''
+        if: env.KS_B64 == ''
         run: |
           echo "::warning::未检测到 keystore secrets（RELEASE_KEYSTORE_BASE64 / KEYSTORE_BASE64），产物为 debug 签名"
 
       - name: Inspect apk
-        if: steps.release_check.outputs.should_build == 'true'
         run: |
           APK="$(ls dist/*.apk | head -1)"
           echo "== apk: $APK"
@@ -202,7 +161,7 @@ jobs:
 
       # ---------- 7. 发布 ----------
       - name: Publish release
-        if: steps.release_check.outputs.should_build == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || github.event_name == 'schedule')
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
@@ -223,19 +182,8 @@ jobs:
             编辑模式开关翻转语义、红框布局视图、模块总开关、上帝模式同款右侧精准定位条、APP 图标。
           files: dist/*.apk
 
-      # ---------- 8. 标记已处理的上游 Release，避免定时任务重复发布 ----------
-      - name: Mark upstream release as processed
-        if: github.event_name == 'schedule' && steps.release_check.outputs.should_build == 'true'
-        env:
-          UPSTREAM_RELEASE_TAG: ${{ steps.release_check.outputs.upstream_release_tag }}
-        run: |
-          set -euo pipefail
-          MARKER="upstream-${UPSTREAM_RELEASE_TAG//\//-}"
-          git tag "$MARKER"
-          git push origin "refs/tags/$MARKER"
-
-      # ---------- 9. 把上游同步结果推回（GITHUB_TOKEN 触发的 push 不会再触发 workflow） ----------
+      # ---------- 8. 把上游同步结果推回（GITHUB_TOKEN 触发的 push 不会再触发 workflow） ----------
       - name: Push upstream sync
-        if: github.event_name == 'schedule' && steps.release_check.outputs.should_build == 'true' && steps.sync.outputs.synced == 'true'
+        if: false
         continue-on-error: true
         run: git push origin HEAD:main
