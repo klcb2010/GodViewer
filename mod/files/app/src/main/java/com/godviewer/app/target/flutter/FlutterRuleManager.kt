@@ -110,6 +110,19 @@ object FlutterRuleManager {
         }
         // 启动即有规则 → 引擎捕获后需要自动开启语义树做遮罩重放
         FlutterBridge.refreshActivation()
+        // 启动时补推一次镜像：老规则（接入镜像之前保存的）也能出现在宿主规则列表里
+        val ctx = appContext
+        if (ctx != null && rules.isNotEmpty()) {
+            executor.execute {
+                runCatching {
+                    com.godviewer.app.target.mirror.RuleMirrorPush.pushFromTarget(
+                        ctx,
+                        ctx.packageName,
+                        com.godviewer.app.target.rule.ViewRuleManager.allRules(),
+                    )
+                }.onFailure { GvLog.w(TAG, "flutter mirror push on init failed", it) }
+            }
+        }
     }
 
     fun hasRules(): Boolean = rules.isNotEmpty()
