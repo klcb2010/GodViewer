@@ -88,10 +88,16 @@ object EditTouchLayer {
                 ),
             )
             layerRef = WeakReference(layer)
-            GvLog.diag(
+            // 定位条可能已经挂在同一 decor 上：刚 addView 的 layer 会盖住它，重新提到最上层
+            if (ViewPickBar.isShowing()) {
+                ViewPickBar.bringToFront()
+                GvLog.d(TAG, "layer attach after pickbar -> bringToFront")
+            }
+            GvLog.d(
                 TAG,
-                "[GV-EDIT-DIAG] layer.attach decor=" + decor.javaClass?.name +
-                    " size=" + decor.width + "x" + decor.height,
+                "layer attach decor=" + decor.javaClass?.name +
+                    " size=" + decor.width + "x" + decor.height +
+                    " pickbarShowing=" + ViewPickBar.isShowing(),
             )
         }.onFailure { GvLog.e(TAG, "attach failed", it) }
     }

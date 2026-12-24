@@ -66,6 +66,11 @@ object ViewPickBar {
 
     fun isShowing(): Boolean = panelRef?.get()?.getParent() != null
 
+    /** 把定位条提到父容器最上层（触摸拦截层/新加视图可能把它盖住） */
+    fun bringToFront() {
+        runCatching { panelRef?.get()?.let { if (it.getParent() != null) it.bringToFront() } }
+    }
+
     fun currentTarget(): View? = nodes.getOrNull(index)?.get()
 
     /** 坐标是否落在定位条上（编辑拦截器据此整段放行，保证滑块与按钮收得到触摸） */
@@ -83,6 +88,7 @@ object ViewPickBar {
      * @return true 表示已接管本次点击（调用方跳过原本的「直接弹编辑框」）
      */
     fun show(activity: Activity?, anchor: View): Boolean {
+        GvLog.d(TAG, "show enter enabled=${EditMode.isEnabled()} anchor=${anchor.javaClass.simpleName}")
         if (!EditMode.isEnabled()) return false
         val decor = activity?.window?.decorView as? ViewGroup ?: run {
             GvLog.w(TAG, "show: no decor")
