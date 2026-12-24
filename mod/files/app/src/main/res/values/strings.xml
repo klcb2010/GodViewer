@@ -357,4 +357,6 @@
     <string name="settings_reapply_rules_subtitle">Rules live inside each target app. After restoring this app from a backup, tap here to push all mirrored rules back into the apps.</string>
     <string name="settings_reapply_rules_done">Queued %1$d rules for %2$d apps — open those apps to apply</string>
     <string name="settings_reapply_rules_empty">No rules to re-apply</string>
+    <string name="flutter_rules_section">Flutter rules</string>
+    <string name="flutter_rule_area">Area mask</string>
 </resources>
