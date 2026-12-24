@@ -6,6 +6,7 @@ import com.godviewer.app.shared.GvLog
 import com.godviewer.app.shared.control.HostControlBridge
 import com.godviewer.app.target.diag.TargetCrashProbe
 import com.godviewer.app.target.flutter.FlutterBridge
+import com.godviewer.app.target.flutter.FlutterPickBar
 import com.godviewer.app.target.hook.hookers.ActivityLifecycleHooker
 
 /**
@@ -99,6 +100,8 @@ object EditMode {
                     .onFailure { GvLog.e(TAG, "detach red frame failed", it) }
                 runCatching { ViewPickBar.hide() }
                     .onFailure { GvLog.e(TAG, "hide pick bar failed", it) }
+                runCatching { FlutterPickBar.hide() }
+                    .onFailure { GvLog.e(TAG, "hide flutter pick bar failed", it) }
                 runCatching { SelectedViewHighlight.clear() }
                     .onFailure { GvLog.e(TAG, "clear highlight failed", it) }
             }

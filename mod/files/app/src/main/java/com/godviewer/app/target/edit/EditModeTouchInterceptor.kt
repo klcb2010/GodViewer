@@ -224,7 +224,9 @@ object EditModeTouchInterceptor {
                         " pickBarHit=" + ViewPickBar.hitTest(event.rawX, event.rawY))
                 }
                 // 精准定位条上的触摸：整段放行，交给条自身按钮处理
-                if (ViewPickBar.hitTest(event.rawX, event.rawY)) return false
+                if (ViewPickBar.hitTest(event.rawX, event.rawY) ||
+                    com.godviewer.app.target.flutter.FlutterPickBar.hitTest(event.rawX, event.rawY)
+                ) return false
                 downByActivity[activity] = DownState(
                     downTime = event.eventTime,
                     rawX = event.rawX,
@@ -250,7 +252,9 @@ object EditModeTouchInterceptor {
                 return false
             }
             MotionEvent.ACTION_UP -> {
-                if (ViewPickBar.hitTest(event.rawX, event.rawY)) {
+                if (ViewPickBar.hitTest(event.rawX, event.rawY) ||
+                    com.godviewer.app.target.flutter.FlutterPickBar.hitTest(event.rawX, event.rawY)
+                ) {
                     downByActivity.remove(activity)
                     return false
                 }

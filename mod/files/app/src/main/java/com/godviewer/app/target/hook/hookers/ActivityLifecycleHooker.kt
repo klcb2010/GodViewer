@@ -163,6 +163,7 @@ class ActivityLifecycleHooker : IHooker {
                         SelectedViewHighlight.clearIfActivity(activity)
                         RedFrameOverlay.detachIfActivity(activity)
                         runCatching { com.godviewer.app.target.edit.EditTouchLayer.detachIfActivity(activity) }
+                        runCatching { com.godviewer.app.target.flutter.FlutterPickBar.hideIfActivity(activity) }
                         lastPreDrawReplayAt.remove(activity)
                     }.onFailure {
                         GvLog.e(TAG, "onDestroy hook failed", it)
