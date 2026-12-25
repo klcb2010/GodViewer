@@ -173,7 +173,9 @@ object FlutterMaskController {
                 // 区域遮罩不采样：整块背景采样到的就是它自己的颜色，涂了等于没涂
                 mask.applyAreaHidden()
             } else {
-                mask.post { sampleBackground(mask) }
+                // 语义规则遮罩同样不采样：四周环带里往往是相邻行的内容/卡片底色，
+                // 采出来是灰绿等脏色，涂上去看着像「没屏蔽」。统一白底。
+                mask.applyWhiteHidden()
             }
         }
     }
@@ -365,6 +367,16 @@ object FlutterMaskController {
                 shape = GradientDrawable.RECTANGLE
                 setColor(AREA_FILL)
                 setStroke((1.5f * density).toInt().coerceAtLeast(2), AREA_STROKE)
+            }
+            invalidate()
+        }
+
+        /** 语义规则遮罩（小控件/列表项）：纯白底、无描边，在白底页面上与背景融为一体 */
+        fun applyWhiteHidden() {
+            fillColor = AREA_FILL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(AREA_FILL)
             }
             invalidate()
         }
